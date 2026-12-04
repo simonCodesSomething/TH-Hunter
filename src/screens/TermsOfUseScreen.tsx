@@ -46,7 +46,7 @@ export default function TermsOfUseScreen({
         </View>
 
         <Text style={styles.updated}>
-          Last updated: November 9, 2026
+          Last updated: December 4, 2026
         </Text>
 
         <Text style={styles.body}>
@@ -90,6 +90,26 @@ export default function TermsOfUseScreen({
           for ad delivery, measurement, and fraud prevention. See the
           Privacy Policy in the App for more information about advertising
           data practices and available privacy choices.
+        </Section>
+
+        <Section title="Affiliate Links and Third-Party Marketplaces">
+          TH Hunter may provide affiliate links to third-party marketplaces,
+          including eBay, to help collectors locate vehicles and related
+          products.
+          {"\n\n"}
+          As an eBay Partner Network affiliate, TH Hunter may earn a
+          commission from qualifying purchases.
+          {"\n\n"}
+          Affiliate links are provided for convenience. TH Hunter does not
+          guarantee the availability, authenticity, condition, pricing, or
+          accuracy of products offered by third-party sellers.
+          {"\n\n"}
+          All purchases, payments, shipping arrangements, returns, refunds,
+          and disputes are handled by the applicable marketplace or seller
+          under their respective terms and policies.
+          {"\n\n"}
+          Using affiliate links is entirely optional and is not required to
+          access TH Hunter's collection-tracking features.
         </Section>
 
         <Section title="Optional In-App Purchases">

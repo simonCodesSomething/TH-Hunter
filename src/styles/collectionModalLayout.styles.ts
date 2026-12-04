@@ -145,6 +145,27 @@ export const modalLayout = StyleSheet.create({
     flexGrow: 0,
     flexShrink: 0,
   },
+  scrollBody: {
+    width: "100%",
+    flexGrow: 0,
+    flexShrink: 1,
+  },
+  scrollContent: {
+    width: "100%",
+  },
+  photoActionsRow: {
+    width: "100%",
+    flexDirection: "row",
+    alignItems: "stretch",
+    gap: 8,
+  },
+  halfWidthButton: {
+    flex: 1,
+    flexBasis: 0,
+    minWidth: 0,
+    width: undefined,
+    paddingHorizontal: 4,
+  },
   fullWidthActions: {
     width: "100%",
     flexDirection: "column",

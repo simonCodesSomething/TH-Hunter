@@ -1,3 +1,4 @@
+import { SafeAreaProvider, SafeAreaView } from "react-native-safe-area-context";
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   Alert,
@@ -26,6 +27,7 @@ import { quantityStyles } from "../styles/collectionQuantity.styles";
 import { modalLayout } from "../styles/collectionModalLayout.styles";
 import { getCarQuantities, saveCarQuantity } from "../utils/carQuantities";
 import { useCarData } from "../data/CarDataProvider";
+import AffiliateLinks from "../components/AffiliateLinks";
 import type { Car, CarType } from "../types";
 type FilterType = "ALL" | CarType;
 const TYPE_META: Record<
@@ -839,11 +841,12 @@ export default function CollectionScreen({
         animationType="slide"
         onRequestClose={() => setSelectedCar(null)}
       >
-        <View style={styles.detailModalBackdrop}>
+        <SafeAreaProvider>
+          <SafeAreaView style={styles.detailModalBackdrop} edges={["top", "bottom"]}>
           <View
             style={[
               styles.detailModal,
-              // Content-sized modal: no fixed height or inner scrolling.
+              // Content-sized modal with scrolling when needed.
               {
                 height: undefined,
                 minHeight: 0,
@@ -859,159 +862,179 @@ export default function CollectionScreen({
               </Pressable>
             </View>
             {selectedCar && (
-              <View style={{ width: "100%" }}>
-                {/* Photo and details side by side. Original component styles retained. */}
-                <View style={modalLayout.mainRow}>
-                  <View style={[styles.detailImageWrap, modalLayout.imageColumn]}>
-                    <CollectionCarImage car={selectedCar} photos={collectionPhotos} detail />
-                  </View>
-                  <View style={modalLayout.infoColumn}>
-                    <View style={[styles.detailMetaRow, modalLayout.metaRow]}>
-                      <View
-                        style={[
-                          styles.detailTypeBadge,
-                          { backgroundColor: TYPE_META[selectedCar.type].color },
-                        ]}
-                      >
-                        <Text style={styles.detailTypeBadgeText}>{selectedCar.type}</Text>
+              <>
+                <ScrollView
+                  style={modalLayout.scrollBody}
+                  contentContainerStyle={modalLayout.scrollContent}
+                  showsVerticalScrollIndicator={false}
+                  keyboardShouldPersistTaps="handled"
+                  bounces={false}
+                >
+                  {/* Photo and details side by side. Original component styles retained. */}
+                  <View style={modalLayout.mainRow}>
+                    <View style={[styles.detailImageWrap, modalLayout.imageColumn]}>
+                      <CollectionCarImage car={selectedCar} photos={collectionPhotos} detail />
+                    </View>
+                    <View style={modalLayout.infoColumn}>
+                      <View style={[styles.detailMetaRow, modalLayout.metaRow]}>
+                        <View
+                          style={[
+                            styles.detailTypeBadge,
+                            { backgroundColor: TYPE_META[selectedCar.type].color },
+                          ]}
+                        >
+                          <Text style={styles.detailTypeBadgeText}>{selectedCar.type}</Text>
+                        </View>
+                        <Text style={styles.detailYear}>{selectedCar.year}</Text>
                       </View>
-                      <Text style={styles.detailYear}>{selectedCar.year}</Text>
-                    </View>
-                    <View style={modalLayout.nameBlock}>
-                      <Text
-                        style={[styles.detailSeries, modalLayout.seriesEyebrow]}
-                        numberOfLines={2}
-                      >
-                        {selectedCar.series.toUpperCase()}
-                      </Text>
-                      <Text
-                        style={modalLayout.carName}
-                        numberOfLines={3}
-                      >
-                        {selectedCar.name}
-                      </Text>
-                    </View>
-                    <View style={modalLayout.sectionDivider} />
-                    <View style={[styles.detailGrid, modalLayout.detailsGrid]}>
-                      <View style={[styles.detailStat, modalLayout.detailStat]}>
-                        <Text style={[styles.detailStatLabel, modalLayout.statLabel]}>CASE</Text>
-                        <Text style={[styles.detailStatValue, modalLayout.statValue]}>
-                          {selectedCar.caseLetter}
+                      <View style={modalLayout.nameBlock}>
+                        <Text
+                          style={[styles.detailSeries, modalLayout.seriesEyebrow]}
+                          numberOfLines={2}
+                        >
+                          {selectedCar.series.toUpperCase()}
+                        </Text>
+                        <Text
+                          style={modalLayout.carName}
+                          numberOfLines={3}
+                        >
+                          {selectedCar.name}
                         </Text>
                       </View>
-                      <View style={[styles.detailStat, modalLayout.detailStat]}>
-                        <Text style={[styles.detailStatLabel, modalLayout.statLabel]}>STATUS</Text>
-                        <Text style={[styles.detailStatValue, modalLayout.statusValue]}>Collected</Text>
+                      <View style={modalLayout.sectionDivider} />
+                      <View style={[styles.detailGrid, modalLayout.detailsGrid]}>
+                        <View style={[styles.detailStat, modalLayout.detailStat]}>
+                          <Text style={[styles.detailStatLabel, modalLayout.statLabel]}>CASE</Text>
+                          <Text style={[styles.detailStatValue, modalLayout.statValue]}>
+                            {selectedCar.caseLetter}
+                          </Text>
+                        </View>
+                        <View style={[styles.detailStat, modalLayout.detailStat]}>
+                          <Text style={[styles.detailStatLabel, modalLayout.statLabel]}>STATUS</Text>
+                          <Text style={[styles.detailStatValue, modalLayout.statusValue]}>Collected</Text>
+                        </View>
                       </View>
                     </View>
                   </View>
-                </View>
-                {/* Full-width quantity controls, centered below the photo and details. */}
-                <View style={modalLayout.sectionDivider} />
-                <View style={[quantityStyles.container, modalLayout.quantityContainer]}>
-                  <View style={[quantityStyles.headingRow, modalLayout.quantityRow]}>
-                    <View style={[quantityStyles.controls, modalLayout.quantityControls]}>
-                      <Pressable
-                        style={[
-                          quantityStyles.adjustButton,
-                          savingQuantity && quantityStyles.disabled,
-                        ]}
-                        disabled={savingQuantity}
-                        onPress={() => void changeQuantity(selectedCar, -1)}
-                        accessibilityRole="button"
-                        accessibilityLabel={`Remove one ${selectedCar.name}`}
-                      >
-                        <Ionicons name="remove" size={21} color="#FFFFFF" />
-                      </Pressable>
-                      <Text
-                        style={quantityStyles.quantityValue}
-                        accessibilityLabel={`${quantityOf(selectedCar.id)} owned`}
-                      >
-                        {quantityOf(selectedCar.id)}
-                      </Text>
-                      <Pressable
-                        style={[
-                          quantityStyles.adjustButton,
-                          quantityStyles.addButton,
-                          savingQuantity && quantityStyles.disabled,
-                        ]}
-                        disabled={savingQuantity}
-                        onPress={() => void changeQuantity(selectedCar, 1)}
-                        accessibilityRole="button"
-                        accessibilityLabel={`Add one ${selectedCar.name}`}
-                      >
-                        <Ionicons name="add" size={21} color="#111111" />
-                      </Pressable>
+                  {/* Full-width quantity controls, centered below the photo and details. */}
+                  <View style={modalLayout.sectionDivider} />
+                  <View style={[quantityStyles.container, modalLayout.quantityContainer]}>
+                    <View style={[quantityStyles.headingRow, modalLayout.quantityRow]}>
+                      <View style={[quantityStyles.controls, modalLayout.quantityControls]}>
+                        <Pressable
+                          style={[
+                            quantityStyles.adjustButton,
+                            savingQuantity && quantityStyles.disabled,
+                          ]}
+                          disabled={savingQuantity}
+                          onPress={() => void changeQuantity(selectedCar, -1)}
+                          accessibilityRole="button"
+                          accessibilityLabel={`Remove one ${selectedCar.name}`}
+                        >
+                          <Ionicons name="remove" size={21} color="#FFFFFF" />
+                        </Pressable>
+                        <Text
+                          style={quantityStyles.quantityValue}
+                          accessibilityLabel={`${quantityOf(selectedCar.id)} owned`}
+                        >
+                          {quantityOf(selectedCar.id)}
+                        </Text>
+                        <Pressable
+                          style={[
+                            quantityStyles.adjustButton,
+                            quantityStyles.addButton,
+                            savingQuantity && quantityStyles.disabled,
+                          ]}
+                          disabled={savingQuantity}
+                          onPress={() => void changeQuantity(selectedCar, 1)}
+                          accessibilityRole="button"
+                          accessibilityLabel={`Add one ${selectedCar.name}`}
+                        >
+                          <Ionicons name="add" size={21} color="#111111" />
+                        </Pressable>
+                      </View>
                     </View>
                   </View>
-                </View>
-                {/* Both original buttons remain full modal width, below the two columns. */}
-                <View style={[styles.detailActions, modalLayout.fullWidthActions, { marginTop: 8, gap: 8, marginBottom: 0 }]}>
-                  <Pressable
-                    style={[styles.detailPhotoButton, modalLayout.fullWidthButton, { height: 46, minHeight: 46, borderRadius: 10, marginTop: 0, marginBottom: 0, paddingVertical: 0, justifyContent: "center", alignItems: "center" }]}
-                    onPress={() => void handlePickPhoto(selectedCar.id)}
-                  >
-                    <Text style={styles.detailPhotoButtonText}>
-                      {collectionPhotos[selectedCar.id] ? "CHANGE PHOTO" : "ADD PHOTO"}
-                    </Text>
-                  </Pressable>
-                  <Pressable
-                    style={[
-                      modalLayout.fullWidthButton,
-                      {
-                        height: 46,
-                        minHeight: 46,
-                        borderRadius: 10,
-                        marginTop: 0,
-                        marginBottom: 0,
-                        paddingVertical: 0,
-                        borderWidth: 1,
-                        borderColor: collectionPhotos[selectedCar.id] ? "#56565B" : "#343438",
-                        backgroundColor: collectionPhotos[selectedCar.id] ? "transparent" : "#262629",
-                        alignItems: "center",
-                        justifyContent: "center",
-                        flexDirection: "row",
-                        gap: 8,
-                        opacity: collectionPhotos[selectedCar.id] ? 1 : 0.55,
-                      },
-                    ]}
-                    disabled={!Boolean(collectionPhotos[selectedCar.id])}
-                    onPress={() =>
-                      Alert.alert(
-                        "Remove personal photo?",
-                        "The original catalog image or case placeholder will be shown instead.",
-                        [
-                          { text: "Cancel", style: "cancel" },
+                </ScrollView>
+                <AffiliateLinks car={selectedCar} source="collection" />
+                <ScrollView
+                  style={modalLayout.scrollBody}
+                  contentContainerStyle={modalLayout.scrollContent}
+                  showsVerticalScrollIndicator={false}
+                  keyboardShouldPersistTaps="handled"
+                  bounces={false}
+                >
+                  {/* Compact photo actions and full-width collection removal. */}
+                  <View style={[styles.detailActions, modalLayout.fullWidthActions, { marginTop: 8, gap: 8, marginBottom: 0 }]}>
+                    <View style={modalLayout.photoActionsRow}>
+                      <Pressable
+                        style={[styles.detailPhotoButton, modalLayout.halfWidthButton, { height: 46, minHeight: 46, borderRadius: 10, marginTop: 0, marginBottom: 0, paddingVertical: 0, justifyContent: "center", alignItems: "center" }]}
+                        onPress={() => void handlePickPhoto(selectedCar.id)}
+                        accessibilityRole="button"
+                      >
+                        <Text style={styles.detailPhotoButtonText}>
+                          {collectionPhotos[selectedCar.id] ? "CHANGE PHOTO" : "ADD PHOTO"}
+                        </Text>
+                      </Pressable>
+                      <Pressable
+                        style={[
+                          modalLayout.halfWidthButton,
                           {
-                            text: "Remove Photo",
-                            onPress: () => void handleRemovePhoto(selectedCar.id),
+                            height: 46,
+                            minHeight: 46,
+                            borderRadius: 10,
+                            marginTop: 0,
+                            marginBottom: 0,
+                            paddingVertical: 0,
+                            borderWidth: 1,
+                            borderColor: collectionPhotos[selectedCar.id] ? "#56565B" : "#343438",
+                            backgroundColor: collectionPhotos[selectedCar.id] ? "transparent" : "#262629",
+                            alignItems: "center",
+                            justifyContent: "center",
+                            flexDirection: "row",
+                            gap: 8,
+                            opacity: collectionPhotos[selectedCar.id] ? 1 : 0.55,
                           },
-                        ]
-                      )
-                    }
-                    accessibilityRole="button"
-                    accessibilityState={{ disabled: !Boolean(collectionPhotos[selectedCar.id]) }}
-                    accessibilityLabel={`Remove personal photo for ${selectedCar.name}`}
-                  >
-                    <Ionicons name="image-outline" size={18} color={collectionPhotos[selectedCar.id] ? "#FFFFFF" : "#88888C"} />
-                    <Text style={{ color: collectionPhotos[selectedCar.id] ? "#FFFFFF" : "#88888C", fontWeight: "700", fontSize: 13 }}>
-                      REMOVE PHOTO
-                    </Text>
-                  </Pressable>
-                  <Pressable
-                    style={[gridStyles.detailRemoveButton, modalLayout.fullWidthButton, { height: 46, minHeight: 46, borderRadius: 10, marginTop: 0, marginBottom: 0, paddingVertical: 0 }]}
-                    onPress={() => handleRemoveFromCollection(selectedCar)}
-                  >
-                    <Ionicons name="trash-outline" size={20} color="#EF4444" />
-                    <Text style={gridStyles.detailRemoveText}>
-                      REMOVE FROM COLLECTION
-                    </Text>
-                  </Pressable>
-                </View>
-              </View>
+                        ]}
+                        disabled={!Boolean(collectionPhotos[selectedCar.id])}
+                        onPress={() =>
+                          Alert.alert(
+                            "Remove personal photo?",
+                            "The original catalog image or case placeholder will be shown instead.",
+                            [
+                              { text: "Cancel", style: "cancel" },
+                              {
+                                text: "Remove Photo",
+                                onPress: () => void handleRemovePhoto(selectedCar.id),
+                              },
+                            ]
+                          )
+                        }
+                        accessibilityRole="button"
+                        accessibilityState={{ disabled: !Boolean(collectionPhotos[selectedCar.id]) }}
+                        accessibilityLabel={`Remove personal photo for ${selectedCar.name}`}
+                      >
+                        <Text style={{ color: collectionPhotos[selectedCar.id] ? "#FFFFFF" : "#88888C", fontWeight: "700", fontSize: 13 }}>
+                          REMOVE PHOTO
+                        </Text>
+                      </Pressable>
+                    </View>
+                    <Pressable
+                      style={[gridStyles.detailRemoveButton, modalLayout.fullWidthButton, { height: 46, minHeight: 46, borderRadius: 10, marginTop: 0, marginBottom: 0, paddingVertical: 0 }]}
+                      onPress={() => handleRemoveFromCollection(selectedCar)}
+                    >
+                      <Ionicons name="trash-outline" size={20} color="#EF4444" />
+                      <Text style={gridStyles.detailRemoveText}>
+                        REMOVE FROM COLLECTION
+                      </Text>
+                    </Pressable>
+                  </View>
+                </ScrollView>
+              </>
             )}
           </View>
-        </View>
+          </SafeAreaView>
+        </SafeAreaProvider>
       </Modal>
     </View>
   );

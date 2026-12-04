@@ -47,7 +47,7 @@ export default function PrivacyPolicyScreen({
         </View>
 
         <Text style={styles.updated}>
-          Last updated: November 9, 2026
+          Last updated: December 4, 2026
         </Text>
 
         <Text style={styles.body}>
@@ -116,6 +116,37 @@ export default function PrivacyPolicyScreen({
           also manage certain advertising preferences through your
           device and Google account settings.
         </Section>
+
+        <Section title="Affiliate Links and External Marketplaces">
+          TH Hunter may provide links to eBay through the eBay Partner
+          Network. We may earn a commission when users make qualifying
+          purchases through these affiliate links.
+          {"\n\n"}
+          When you choose to open an affiliate link, the destination URL may
+          include search keywords, campaign identifiers, and car-specific
+          tracking identifiers. These identifiers are used for affiliate
+          attribution and performance reporting.
+          {"\n\n"}
+          eBay and its partners may process information such as IP addresses,
+          device information, cookies, browsing activity, and transaction
+          information according to their own privacy policies.
+          {"\n\n"}
+          TH Hunter does not include your personal collection photos,
+          collection quantities, account credentials, or payment information
+          in these links.
+          {"\n\n"}
+          Purchases are completed directly through eBay or its sellers. TH
+          Hunter does not process marketplace payments or receive your full
+          payment card details.
+        </Section>
+
+        <Pressable
+          onPress={() => void Linking.openURL("https://www.ebay.com/help/policies/member-behaviour-policies/user-privacy-notice-privacy-policy?id=4260")}
+          accessibilityRole="link"
+          accessibilityLabel="Open eBay Privacy Notice"
+        >
+          <Text style={styles.link}>eBay Privacy Notice</Text>
+        </Pressable>
 
         <Section title="Optional support purchases">
           TH Hunter offers an optional one-time support purchase processed
