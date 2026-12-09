@@ -1,95 +1,143 @@
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import * as StoreReview from "expo-store-review";
 
-const STORAGE_KEY = "@thhunter_app_review_v1";
-const MIN_UNIQUE_CARS = 5;
-const MIN_ACTIVE_DAYS = 3;
-const MIN_TRACKING_AGE_DAYS = 3;
-const COOLDOWN_DAYS = 90;
+const LEGACY_KEY = "@thhunter_app_review_v1";
+const STORAGE_KEY = "@thhunter_app_review_v2";
 const DAY_MS = 24 * 60 * 60 * 1000;
+const MIN_FOREGROUND_MS = 15 * 60 * 1000;
+const MIN_SESSIONS = 3;
+const MIN_TRACKING_AGE_MS = DAY_MS;
+const COOLDOWN_MS = 90 * DAY_MS;
+const HISTORY_WINDOW_MS = 365 * DAY_MS;
+const MAX_ATTEMPTS = 3;
 
-type ReviewState = {
-  firstFindAt: number | null;
-  uniqueCarIds: string[];
-  activeDays: string[];
+export type ReviewState = {
+  firstLaunchAt: number;
+  totalForegroundMs: number;
+  sessionCount: number;
   lastRequestAt: number | null;
+  requestHistory: number[];
 };
 
-let busy = false;
+// Serialize reads and writes so a usage checkpoint cannot overwrite a review attempt.
+let queue: Promise<unknown> = Promise.resolve();
+let requestInProgress = false;
+function serialized<T>(operation: () => Promise<T>): Promise<T> {
+  const next = queue.then(operation, operation);
+  queue = next.catch(() => undefined);
+  return next;
+}
 
-function dayKey(date: Date): string {
-  const year = date.getFullYear();
-  const month = String(date.getMonth() + 1).padStart(2, "0");
-  const day = String(date.getDate()).padStart(2, "0");
-  return `${year}-${month}-${day}`;
+function timestamp(value: unknown): value is number {
+  return typeof value === "number" && Number.isSafeInteger(value) && value > 0;
+}
+function counter(value: unknown): value is number {
+  return typeof value === "number" && Number.isSafeInteger(value) && value >= 0;
+}
+
+async function saveState(state: ReviewState): Promise<void> {
+  await AsyncStorage.setItem(STORAGE_KEY, JSON.stringify(state));
 }
 
 async function loadState(): Promise<ReviewState> {
   const raw = await AsyncStorage.getItem(STORAGE_KEY);
-  if (raw) return JSON.parse(raw) as ReviewState;
+  if (raw !== null) {
+    const state = JSON.parse(raw) as ReviewState;
+    if (!state || !timestamp(state.firstLaunchAt) ||
+        !counter(state.totalForegroundMs) || !counter(state.sessionCount) ||
+        !(state.lastRequestAt === null || timestamp(state.lastRequestAt)) ||
+        !Array.isArray(state.requestHistory) || !state.requestHistory.every(timestamp)) {
+      throw new Error("Invalid saved review state");
+    }
+    return state;
+  }
+
+  const legacyRaw = await AsyncStorage.getItem(LEGACY_KEY);
+  const legacy = legacyRaw === null ? null : JSON.parse(legacyRaw);
+  const lastRequestAt = timestamp(legacy?.lastRequestAt) ? legacy.lastRequestAt : null;
+  const state: ReviewState = {
+    firstLaunchAt: Date.now(),
+    totalForegroundMs: 0,
+    sessionCount: 0,
+    lastRequestAt,
+    requestHistory: lastRequestAt === null ? [] : [lastRequestAt],
+  };
+  await saveState(state);
+  return state;
+}
+
+/** Called once when a qualifying foreground session begins. */
+export function recordReviewSession(): Promise<ReviewState> {
+  return serialized(async () => {
+    const state = await loadState();
+    state.sessionCount += 1;
+    await saveState(state);
+    return state;
+  });
+}
+
+/** Pass only newly elapsed foreground time, never the lifetime total. */
+export function recordForegroundUsage(elapsedMs: number): Promise<ReviewState> {
+  return serialized(async () => {
+    const state = await loadState();
+    if (!Number.isFinite(elapsedMs) || elapsedMs < 0) {
+      throw new Error("Invalid foreground usage interval");
+    }
+    state.totalForegroundMs += Math.floor(elapsedMs);
+    await saveState(state);
+    return state;
+  });
+}
+
+export function getReviewEligibility(state: ReviewState, now = Date.now()) {
+  const recentAttempts = [...new Set([
+    ...state.requestHistory,
+    ...(state.lastRequestAt === null ? [] : [state.lastRequestAt]),
+  ])].filter((at) => now - at < HISTORY_WINDOW_MS);
+  const lastAttempt = Math.max(0, ...recentAttempts);
+  const usageReady = state.totalForegroundMs >= MIN_FOREGROUND_MS;
+  const sessionsReady = state.sessionCount >= MIN_SESSIONS;
+  const ageReady = now - state.firstLaunchAt >= MIN_TRACKING_AGE_MS;
+  const cooldownReady = lastAttempt === 0 || now - lastAttempt >= COOLDOWN_MS;
+  const annualLimitReady = recentAttempts.length < MAX_ATTEMPTS;
   return {
-    firstFindAt: null,
-    uniqueCarIds: [],
-    activeDays: [],
-    lastRequestAt: null,
+    eligible: usageReady && sessionsReady && ageReady && cooldownReady && annualLimitReady,
+    usageReady, sessionsReady, ageReady, cooldownReady, annualLimitReady,
+    recentAttempts,
   };
 }
 
-/** Call only after a *new* TH/STH car was successfully marked as found. */
-export async function recordNewFoundCarForReview(carId: string): Promise<void> {
-  if (!carId.trim()) return;
+/** The application-level tracker must supply a live foreground/idle guard. */
+export async function requestUsageBasedReview(canPrompt: () => boolean): Promise<void> {
+  if (requestInProgress || !canPrompt()) return;
+  requestInProgress = true;
   try {
-    const state = await loadState();
-    if (state.uniqueCarIds.includes(carId)) return;
-
-    const now = Date.now();
-    const today = dayKey(new Date(now));
-    state.firstFindAt ??= now;
-    state.uniqueCarIds.push(carId);
-    if (!state.activeDays.includes(today)) state.activeDays.push(today);
-
-    await AsyncStorage.setItem(STORAGE_KEY, JSON.stringify(state));
-    if (__DEV__) {
-      console.log("[AppReview] Unique found cars:", state.uniqueCarIds.length);
-    }
+    await serialized(async () => {
+      const state = await loadState();
+      const now = Date.now();
+      const eligibility = getReviewEligibility(state, now);
+      if (__DEV__) {
+        console.log("[AppReview] Eligibility:", {
+          foregroundSeconds: Math.floor(state.totalForegroundMs / 1000),
+          sessions: state.sessionCount,
+          ...eligibility,
+        });
+      }
+      if (!eligibility.eligible || !canPrompt()) return;
+      if (!(await StoreReview.isAvailableAsync()) || !canPrompt()) return;
+      // Persist before invoking the native API to prevent duplicate attempts after a crash.
+      // An attempt is not proof that the operating system showed a review dialog.
+      const attemptAt = Date.now();
+      state.lastRequestAt = attemptAt;
+      state.requestHistory = [...eligibility.recentAttempts, attemptAt];
+      await saveState(state);
+      if (!canPrompt()) return;
+      await StoreReview.requestReview();
+    });
   } catch (error) {
-    console.warn("[AppReview] Could not record found car:", error);
-  }
-}
-
-/** Request only on a visible, idle Collection screen. */
-export async function maybeRequestAppReview(): Promise<void> {
-  if (busy) return;
-  busy = true;
-  try {
-    const state = await loadState();
-    const now = Date.now();
-    const eligible =
-      state.firstFindAt !== null &&
-      state.uniqueCarIds.length >= MIN_UNIQUE_CARS &&
-      state.activeDays.length >= MIN_ACTIVE_DAYS &&
-      now - state.firstFindAt >= MIN_TRACKING_AGE_DAYS * DAY_MS &&
-      (state.lastRequestAt === null ||
-        now - state.lastRequestAt >= COOLDOWN_DAYS * DAY_MS);
-
-    if (__DEV__) {
-      console.log("[AppReview] Eligibility:", {
-        uniqueCars: state.uniqueCarIds.length,
-        activeDays: state.activeDays.length,
-        eligible,
-      });
-    }
-    if (!eligible) return;
-    if (!(await StoreReview.isAvailableAsync())) return;
-
-    // A successful call does not guarantee the OS actually displayed a dialog.
-    await StoreReview.requestReview();
-    state.lastRequestAt = Date.now();
-    await AsyncStorage.setItem(STORAGE_KEY, JSON.stringify(state));
-  } catch (error) {
-    // An unsuccessful native request must not start the 90-day cooldown.
-    console.warn("[AppReview] Review request failed:", error);
+    console.warn("[AppReview] Review check failed:", error);
   } finally {
-    busy = false;
+    requestInProgress = false;
   }
 }
+

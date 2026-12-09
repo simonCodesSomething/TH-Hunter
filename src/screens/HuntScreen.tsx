@@ -25,8 +25,6 @@ import {
   toggleFoundId,
 } from "../utils/storage";
 import { styles } from "../styles/hunt.styles";
-import AdBanner from "../components/AdBanner";
-import { huntAdStyles } from "../styles/huntAd.styles";
 import { useCarData } from "../data/CarDataProvider";
 import type { Car } from "../types";
 type CarType = "TH" | "STH";
@@ -105,11 +103,7 @@ const TYPE_META: Record<
     icon: "fire",
   },
 };
-interface HuntScreenProps {
-  canRequestAds?: boolean;
-}
-export default function HuntScreen({ canRequestAds = false }: HuntScreenProps) {
-  console.log("[HuntScreen] canRequestAds:", canRequestAds);
+export default function HuntScreen() {
   const { cars } = useCarData();
   const [foundIds, setFoundIds] = useState<string[]>([]);
   const [collectionPhotos, setCollectionPhotos] = useState<Record<string, string>>({});
@@ -785,12 +779,6 @@ export default function HuntScreen({ canRequestAds = false }: HuntScreenProps) {
             </Text>
           </View>
         ) : null}
-        {/* INLINE AD — between Next to Hunt and Latest Finds */}
-        {canRequestAds && (
-          <View style={huntAdStyles.container}>
-            <AdBanner placement="hunt" canRequestAds={canRequestAds} />
-          </View>
-        )}
         {/* LATEST FINDS — DISPLAY ONLY */}
         {selectedTypeFound.length > 0 ? (
           <View style={styles.findsSection}>

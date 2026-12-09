@@ -1,7 +1,6 @@
 import AsyncStorage from "@react-native-async-storage/async-storage";
 
 import type { Car } from "../types";
-import { recordNewFoundCarForReview } from "../services/appReview";
 import { CAR_QUANTITIES_STORAGE_KEY } from "./carQuantities";
 
 const FOUND_KEY = "hwh_found_ids_v1";
@@ -128,12 +127,6 @@ export async function toggleFoundId(id: string): Promise<string[]> {
     return current;
   }
 
-  // Record only a successfully saved, newly found car. This function
-  // independently deduplicates IDs across removal and re-addition.
-  if (!wasFound) {
-    await recordNewFoundCarForReview(id);
-  }
-
   return next;
 }
 
@@ -181,7 +174,7 @@ export async function saveCollectionPhoto(
   try {
     await AsyncStorage.setItem(PHOTO_KEY, JSON.stringify(next));
   } catch (error) {
-    console.warn("Failed to save collection photos", error);
+    console.warn("Failed to save collection photo", error);
   }
   return next;
 }

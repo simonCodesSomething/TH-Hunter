@@ -1,4 +1,3 @@
-
 import { StyleSheet } from "react-native";
 
 export const styles = StyleSheet.create({
@@ -61,6 +60,17 @@ export const styles = StyleSheet.create({
     borderColor: "#292929",
     borderRadius: 12,
   },
+  supportItem: {
+    minHeight: 78,
+    flexDirection: "row",
+    alignItems: "center",
+    padding: 14,
+  },
+  supportDivider: {
+    height: 1,
+    backgroundColor: "#292929",
+    marginLeft: 70,
+  },
   supportIcon: {
     width: 44,
     height: 44,
@@ -69,6 +79,9 @@ export const styles = StyleSheet.create({
     justifyContent: "center",
     backgroundColor: "#FBBF24",
     marginRight: 12,
+  },
+  supportIconMuted: {
+    backgroundColor: "#332B16",
   },
   supportStatus: {
     color: "#FBBF24",
@@ -107,8 +120,12 @@ export const styles = StyleSheet.create({
   pressed: {
     opacity: 0.7,
   },
+  disabled: {
+    opacity: 0.5,
+  },
   linkInfo: {
     flex: 1,
+    paddingRight: 8,
   },
   linkTitle: {
     color: "#FFFFFF",
@@ -116,7 +133,7 @@ export const styles = StyleSheet.create({
     fontWeight: "900",
   },
   linkSubtitle: {
-    color: "#77777C",
+    color: "#A1A1A6",
     fontSize: 12,
     lineHeight: 17,
     marginTop: 4,

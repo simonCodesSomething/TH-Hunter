@@ -1,4 +1,3 @@
-
 import React, { useRef, useState } from "react";
 import { Animated, Dimensions, Text, View } from "react-native";
 import { SafeAreaProvider, SafeAreaView } from "react-native-safe-area-context";
@@ -13,9 +12,12 @@ import ProgressScreen from "./src/screens/ProgressScreen";
 import TermsOfUseScreen from "./src/screens/TermsOfUseScreen";
 
 import AdBanner from "./src/components/AdBanner";
+import AppUpdateModal from "./src/components/AppUpdateModal";
 import BottomTabs from "./src/components/BottomTabs";
 import { CarDataProvider, useCarData } from "./src/data/CarDataProvider";
 import { useAdsConsent } from "./src/hooks/useAdsConsent";
+import { useAppVersion } from "./src/hooks/useAppVersion";
+import { useAppUsageTracker } from "./src/hooks/useAppUsageTracker";
 import { useSupportPurchase } from "./src/hooks/useSupportPurchase";
 import type { Tab } from "./src/types/tabs";
 import { styles } from "./src/styles/app.styles";
@@ -24,7 +26,12 @@ const { width } = Dimensions.get("window");
 
 type LegalScreen = "privacy" | "terms" | null;
 
-function AppContent() {
+type AppContentProps = {
+  updateVisible: boolean;
+  isCheckingUpdate: boolean;
+};
+
+function AppContent({ updateVisible, isCheckingUpdate }: AppContentProps) {
   const { loading, error } = useCarData();
 
   const { supportEnabled, purchaseSupport } = useSupportPurchase();
@@ -52,14 +59,28 @@ function AppContent() {
     new Animated.Value(width)
   ).current;
 
-  const showBanner =
-    !showProgress &&
-    (activeTab === "browse" || activeTab === "collection");
+  const bannerPlacement =
+    activeTab === "hunt" || activeTab === "browse" || activeTab === "collection"
+      ? activeTab
+      : null;
 
-  // Review eligibility should only be checked when
-  // Collection is visible and not covered by Progress.
-  const collectionIsActive =
-    activeTab === "collection" && !showProgress;
+  const showBanner = !showProgress && !updateVisible && canRequestAds;
+
+  // Track usable foreground time on every tab, independent of collected cars.
+  const usageEnabled = !loading && !error && !updateVisible;
+
+  // Prefer the main Hunt screen for the native review prompt.
+  // Do not prompt while an update check or root-level overlay is active.
+  useAppUsageTracker({
+    enabled: usageEnabled,
+    canRequestReview:
+      usageEnabled &&
+      !isCheckingUpdate &&
+      activeTab === "hunt" &&
+      !showProgress &&
+      !showCheatSheet &&
+      legalScreen === null,
+  });
 
   const openProgress = () => {
     progressTranslateX.setValue(width);
@@ -103,7 +124,6 @@ function AppContent() {
         return (
           <HuntScreen
             key={`hunt-${collectionRevision}`}
-            canRequestAds={canRequestAds}
           />
         );
 
@@ -111,7 +131,6 @@ function AppContent() {
         return (
           <CollectionScreen
             key={`collection-${collectionRevision}`}
-            isActive={collectionIsActive}
             onProgressPress={openProgress}
           />
         );
@@ -198,13 +217,10 @@ function AppContent() {
             {renderTabScreen()}
           </View>
 
-          {showBanner && canRequestAds && (
+          {showBanner && bannerPlacement && (
             <AdBanner
-              placement={
-                activeTab === "browse"
-                  ? "browse"
-                  : "collection"
-              }
+              key={bannerPlacement}
+              placement={bannerPlacement}
               canRequestAds={canRequestAds}
             />
           )}
@@ -248,9 +264,23 @@ function AppContent() {
 }
 
 export default function App() {
+  // Version checks run independently of catalog initialization.
+  const update = useAppVersion();
+
   return (
     <CarDataProvider>
-      <AppContent />
+      <AppContent
+        updateVisible={update.visible}
+        isCheckingUpdate={update.isChecking}
+      />
+      <AppUpdateModal
+        visible={update.visible}
+        status={update.status}
+        config={update.config}
+        onDismiss={update.dismissUpdate}
+        onRetry={update.checkForUpdate}
+        isChecking={update.isChecking}
+      />
     </CarDataProvider>
   );
 }
