@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "992420344989",
+    "project_id": "th-hunter-f3d17",
+    "storage_bucket": "th-hunter-f3d17.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:992420344989:android:f4f3ac0d0ee08002a8d074",
+        "android_client_info": {
+          "package_name": "com.simonreact.thhunter"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyBtCQ_VlMUIE9eYflII6Fjk9U6tohiDSiw"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
