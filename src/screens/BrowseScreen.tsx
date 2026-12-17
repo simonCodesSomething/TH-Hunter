@@ -29,6 +29,7 @@ import { modalLayout } from "../styles/collectionModalLayout.styles";
 import { quantityStyles } from "../styles/collectionQuantity.styles";
 import { browseGridStyles } from "../styles/browseGrid.styles";
 import { getCarQuantities, saveCarQuantity } from "../utils/carQuantities";
+import { trackEvent } from "../services/analytics";
 interface YearSection {
   year: number;
   cars: Car[];
@@ -178,6 +179,14 @@ export default function BrowseScreen() {
     STH: true,
   });
   const scrollRef = useRef<ScrollView>(null);
+  const handleSelectCar = useCallback((car: Car) => {
+    setSelectedCar(car);
+    void trackEvent("view_car", {
+      car_id: car.id,
+      year: car.year,
+      hunt_type: car.type,
+    });
+  }, []);
   useEffect(() => {
     void getFoundIds().then(setFoundIds);
     void getCollectionPhotos().then(setCollectionPhotos);
@@ -188,12 +197,12 @@ export default function BrowseScreen() {
     if (!permission.granted) {
       return;
     }
-const result = await ImagePicker.launchImageLibraryAsync({
-   mediaTypes: ['images'],
-  allowsEditing: true,
-  aspect: [4, 3],
-  quality: 0.85,
-});
+    const result = await ImagePicker.launchImageLibraryAsync({
+      mediaTypes: ['images'],
+      allowsEditing: true,
+      aspect: [4, 3],
+      quality: 0.85,
+    });
     if (result.canceled) {
       return;
     }
@@ -207,11 +216,20 @@ const result = await ImagePicker.launchImageLibraryAsync({
     quantityLock.current = true;
     setSavingQuantity(true);
     try {
+      let removed = false;
       if (foundIds.includes(car.id)) {
         const updatedIds = await toggleFoundId(car.id);
         setFoundIds(updatedIds);
+        removed = !updatedIds.includes(car.id);
       }
       setCarQuantities(await saveCarQuantity(car.id, 0));
+      if (removed) {
+        void trackEvent("collection_remove", {
+          car_id: car.id,
+          year: car.year,
+          hunt_type: car.type,
+        });
+      }
       setSelectedCar(null);
     } catch (error) {
       console.error("[Browse] Could not remove car", error);
@@ -249,6 +267,13 @@ const result = await ImagePicker.launchImageLibraryAsync({
       const updated = await toggleFoundId(car.id);
       setFoundIds(updated);
       setCarQuantities(await saveCarQuantity(car.id, 1));
+      if (updated.includes(car.id)) {
+        void trackEvent("collection_add", {
+          car_id: car.id,
+          year: car.year,
+          hunt_type: car.type,
+        });
+      }
     } catch (error) {
       console.error("[Browse] Could not mark car found", error);
       Alert.alert("Unable to update", "Please try again.");
@@ -266,18 +291,30 @@ const result = await ImagePicker.launchImageLibraryAsync({
   const handleYearSelect = useCallback((year: number) => {
     setSelectedYear(year);
     setYearDropdownOpen(false);
-  }, []);
+    if (year !== selectedYear) {
+      void trackEvent("select_year", { year, source: "browse" });
+    }
+  }, [selectedYear]);
+  const handleFilterTypeSelect = useCallback((type: FilterType) => {
+    setFilterType(type);
+    if (type !== filterType) {
+      void trackEvent("select_hunt_type", {
+        hunt_type: type,
+        source: "browse",
+      });
+    }
+  }, [filterType]);
   const toggleCategory = useCallback((type: CarType) => {
     setExpandedCategories((current) => ({
       ...current,
       [type]: !current[type],
     }));
   }, []);
-const sections = useMemo<YearSection[]>(() => {
-  return years.map((year) => {
-    const cars = typedCarData.filter(
-      (car) => car.year === year
-    );
+  const sections = useMemo<YearSection[]>(() => {
+    return years.map((year) => {
+      const cars = typedCarData.filter(
+        (car) => car.year === year
+      );
       return {
         year,
         cars,
@@ -287,354 +324,354 @@ const sections = useMemo<YearSection[]>(() => {
   const selectedCarIsFound = selectedCar ? foundIds.includes(selectedCar.id) : false;
   return (
     <View style={styles.container}>
-    {/* FIXED HEADER */}
-    <View style={styles.header}>
-      <View style={styles.headerContent}>
-        <Text style={styles.eyebrow}>TH HUNTER</Text>
-        <Text style={styles.title}>BROWSE</Text>
-        <Text style={styles.subtitle}>
-          Treasure Hunts (TH) & Super Treasure Hunts (STH)
-        </Text>
-      </View>
-    </View>
-    {/* SCROLLING CONTENT */}
-    <ScrollView
-      ref={scrollRef}
-      showsVerticalScrollIndicator={false}
-      contentContainerStyle={styles.content}
-      keyboardShouldPersistTaps="handled"
-    >
-      <View style={styles.searchRow}>
-        <View style={styles.searchContainer}>
-          <Ionicons
-            name="search"
-            size={25}
-            color="#8E8E93"
-            style={styles.searchIcon}
-          />
-          <TextInput
-            style={styles.search}
-            placeholder="Search TH / STH by name or series..."
-            placeholderTextColor="#8E8E93"
-            value={query}
-            onChangeText={setQuery}
-            returnKeyType="search"
-            clearButtonMode="never"
-          />
-          {query.length > 0 && (
-            <Pressable
-              onPress={() => setQuery("")}
-              hitSlop={10}
-            >
-              <Ionicons
-                name="close-circle"
-                size={20}
-                color="#77777C"
-              />
-            </Pressable>
-          )}
+      {/* FIXED HEADER */}
+      <View style={styles.header}>
+        <View style={styles.headerContent}>
+          <Text style={styles.eyebrow}>TH HUNTER</Text>
+          <Text style={styles.title}>BROWSE</Text>
+          <Text style={styles.subtitle}>
+            Treasure Hunts (TH) & Super Treasure Hunts (STH)
+          </Text>
         </View>
       </View>
-      {/* Filters sit outside the bordered TH / STH category container. */}
-      {selectedYear !== null && (
-        <View style={styles.yearDropdownHeader}>
-        <View style={styles.yearHeader}>
-          <View style={styles.yearDropdownContainer}>
-            <Pressable
-              style={styles.yearDropdownTrigger}
-              onPress={() => setYearDropdownOpen((open) => !open)}
-              accessibilityRole="button"
-              accessibilityLabel={`Select year, currently ${selectedYear}`}
-              accessibilityState={{ expanded: yearDropdownOpen }}
-            >
-              <Text style={styles.yearDropdownText}>{selectedYear}</Text>
-              <Ionicons
-                name="chevron-down"
-                size={18}
-                color="#FFFFFF"
-              />
-            </Pressable>
-            {yearDropdownOpen && (
-              <ScrollView
-                style={styles.yearDropdownMenu}
-                nestedScrollEnabled
-                showsVerticalScrollIndicator={false}
+      {/* SCROLLING CONTENT */}
+      <ScrollView
+        ref={scrollRef}
+        showsVerticalScrollIndicator={false}
+        contentContainerStyle={styles.content}
+        keyboardShouldPersistTaps="handled"
+      >
+        <View style={styles.searchRow}>
+          <View style={styles.searchContainer}>
+            <Ionicons
+              name="search"
+              size={25}
+              color="#8E8E93"
+              style={styles.searchIcon}
+            />
+            <TextInput
+              style={styles.search}
+              placeholder="Search TH / STH by name or series..."
+              placeholderTextColor="#8E8E93"
+              value={query}
+              onChangeText={setQuery}
+              returnKeyType="search"
+              clearButtonMode="never"
+            />
+            {query.length > 0 && (
+              <Pressable
+                onPress={() => setQuery("")}
+                hitSlop={10}
               >
-                {years.map((year) => (
-                  <Pressable
-                    key={year}
-                    style={[
-                      styles.yearDropdownOption,
-                      year === selectedYear && styles.yearDropdownOptionActive,
-                    ]}
-                    onPress={() => handleYearSelect(year)}
-                    accessibilityRole="button"
-                    accessibilityState={{ selected: year === selectedYear }}
-                  >
-                    <Text
-                      style={[
-                        styles.yearDropdownOptionText,
-                        year === selectedYear && styles.yearDropdownOptionTextActive,
-                      ]}
-                    >
-                      {year}
-                    </Text>
-                    {year === selectedYear && (
-                      <Ionicons name="checkmark" size={17} color="#FBBF24" />
-                    )}
-                  </Pressable>
-                ))}
-              </ScrollView>
+                <Ionicons
+                  name="close-circle"
+                  size={20}
+                  color="#77777C"
+                />
+              </Pressable>
             )}
           </View>
         </View>
-        <View style={styles.typePillRow}>
-          {(["ALL", "STH", "TH"] as FilterType[]).map((type) => {
-            const active = filterType === type;
-            return (
-              <Pressable
-                key={type}
-                style={[
-                  styles.typePill,
-                  active && styles.typePillActive,
-                  active && type === "STH" && styles.typePillActiveSTH,
-                ]}
-                onPress={() => setFilterType(type)}
-                accessibilityRole="button"
-                accessibilityState={{ selected: active }}
-                accessibilityLabel={type === "ALL" ? "All cars" : type === "TH" ? "Treasure Hunts" : "Super Treasure Hunts"}
-              >
-                <Text
-                  style={[
-                    styles.typePillText,
-                    type === "TH" && styles.typePillTextTH,
-                    type === "STH" && styles.typePillTextSTH,
-                    active && styles.typePillTextActive,
-                  ]}
+        {/* Filters sit outside the bordered TH / STH category container. */}
+        {selectedYear !== null && (
+          <View style={styles.yearDropdownHeader}>
+            <View style={styles.yearHeader}>
+              <View style={styles.yearDropdownContainer}>
+                <Pressable
+                  style={styles.yearDropdownTrigger}
+                  onPress={() => setYearDropdownOpen((open) => !open)}
+                  accessibilityRole="button"
+                  accessibilityLabel={`Select year, currently ${selectedYear}`}
+                  accessibilityState={{ expanded: yearDropdownOpen }}
                 >
-                  {type}
-                </Text>
-              </Pressable>
+                  <Text style={styles.yearDropdownText}>{selectedYear}</Text>
+                  <Ionicons
+                    name="chevron-down"
+                    size={18}
+                    color="#FFFFFF"
+                  />
+                </Pressable>
+                {yearDropdownOpen && (
+                  <ScrollView
+                    style={styles.yearDropdownMenu}
+                    nestedScrollEnabled
+                    showsVerticalScrollIndicator={false}
+                  >
+                    {years.map((year) => (
+                      <Pressable
+                        key={year}
+                        style={[
+                          styles.yearDropdownOption,
+                          year === selectedYear && styles.yearDropdownOptionActive,
+                        ]}
+                        onPress={() => handleYearSelect(year)}
+                        accessibilityRole="button"
+                        accessibilityState={{ selected: year === selectedYear }}
+                      >
+                        <Text
+                          style={[
+                            styles.yearDropdownOptionText,
+                            year === selectedYear && styles.yearDropdownOptionTextActive,
+                          ]}
+                        >
+                          {year}
+                        </Text>
+                        {year === selectedYear && (
+                          <Ionicons name="checkmark" size={17} color="#FBBF24" />
+                        )}
+                      </Pressable>
+                    ))}
+                  </ScrollView>
+                )}
+              </View>
+            </View>
+            <View style={styles.typePillRow}>
+              {(["ALL", "STH", "TH"] as FilterType[]).map((type) => {
+                const active = filterType === type;
+                return (
+                  <Pressable
+                    key={type}
+                    style={[
+                      styles.typePill,
+                      active && styles.typePillActive,
+                      active && type === "STH" && styles.typePillActiveSTH,
+                    ]}
+                    onPress={() => handleFilterTypeSelect(type)}
+                    accessibilityRole="button"
+                    accessibilityState={{ selected: active }}
+                    accessibilityLabel={type === "ALL" ? "All cars" : type === "TH" ? "Treasure Hunts" : "Super Treasure Hunts"}
+                  >
+                    <Text
+                      style={[
+                        styles.typePillText,
+                        type === "TH" && styles.typePillTextTH,
+                        type === "STH" && styles.typePillTextSTH,
+                        active && styles.typePillTextActive,
+                      ]}
+                    >
+                      {type}
+                    </Text>
+                  </Pressable>
+                );
+              })}
+            </View>
+          </View>
+        )}
+        {sections
+          .filter((section) => section.year === selectedYear)
+          .map((section) => {
+            const sectionCars = section.cars.filter((car) => {
+              if (filterType !== "ALL" && car.type !== filterType) {
+                return false;
+              }
+              const normalizedQuery = query.trim().toLowerCase();
+              if (!normalizedQuery) {
+                return true;
+              }
+              return [
+                car.name,
+                car.series,
+                car.caseLetter,
+                car.type,
+                String(car.year),
+              ]
+                .join(" ")
+                .toLowerCase()
+                .includes(normalizedQuery);
+            });
+            return (
+              <View key={section.year} style={styles.yearSection}>
+                <>
+                  <BrowseCategory
+                    type="STH"
+                    cars={sectionCars.filter((car) => car.type === "STH")}
+                    foundIds={foundIds}
+                    collectionPhotos={collectionPhotos}
+                    onSelectCar={handleSelectCar}
+                    expanded={expandedCategories.STH}
+                    onToggle={() => toggleCategory("STH")}
+                  />
+                  <BrowseCategory
+                    type="TH"
+                    cars={sectionCars.filter((car) => car.type === "TH")}
+                    foundIds={foundIds}
+                    collectionPhotos={collectionPhotos}
+                    onSelectCar={handleSelectCar}
+                    expanded={expandedCategories.TH}
+                    onToggle={() => toggleCategory("TH")}
+                  />
+                  {sectionCars.length === 0 && (
+                    <Text style={styles.empty}>No TH / STH cars match your search.</Text>
+                  )}
+                </>
+              </View>
             );
           })}
-        </View>
-        </View>
-      )}
-      {sections
-              .filter((section) => section.year === selectedYear)
-              .map((section) => {
-        const sectionCars = section.cars.filter((car) => {
-          if (filterType !== "ALL" && car.type !== filterType) {
-            return false;
-          }
-          const normalizedQuery = query.trim().toLowerCase();
-          if (!normalizedQuery) {
-            return true;
-          }
-          return [
-            car.name,
-            car.series,
-            car.caseLetter,
-            car.type,
-            String(car.year),
-          ]
-            .join(" ")
-            .toLowerCase()
-            .includes(normalizedQuery);
-        });
-        return (
-          <View key={section.year} style={styles.yearSection}>
-            <>
-              <BrowseCategory
-                type="STH"
-                cars={sectionCars.filter((car) => car.type === "STH")}
-                foundIds={foundIds}
-                collectionPhotos={collectionPhotos}
-                onSelectCar={setSelectedCar}
-                expanded={expandedCategories.STH}
-                onToggle={() => toggleCategory("STH")}
-              />
-              <BrowseCategory
-                type="TH"
-                cars={sectionCars.filter((car) => car.type === "TH")}
-                foundIds={foundIds}
-                collectionPhotos={collectionPhotos}
-                onSelectCar={setSelectedCar}
-                expanded={expandedCategories.TH}
-                onToggle={() => toggleCategory("TH")}
-              />
-              {sectionCars.length === 0 && (
-                <Text style={styles.empty}>No TH / STH cars match your search.</Text>
-              )}
-            </>
-          </View>
-        );
-        })}
-    </ScrollView>
-    {/* CAR DETAILS — same grouped frameless layout as Collection */}
-    <Modal visible={selectedCar !== null} transparent animationType="slide"
-      onRequestClose={() => setSelectedCar(null)}>
-      <SafeAreaProvider>
-        <SafeAreaView style={collectionStyles.detailModalBackdrop} edges={["top", "bottom"]}>
-        <View style={[collectionStyles.detailModal, browseGridStyles.detailModal]}>
-          <View style={collectionStyles.detailHeader}>
-            <Text style={collectionStyles.detailTitle}>CAR DETAILS</Text>
-            <Pressable onPress={() => setSelectedCar(null)} hitSlop={10}
-              accessibilityLabel="Close car details">
-              <Ionicons name="close" size={24} color="#FFFFFF" />
-            </Pressable>
-          </View>
-          {selectedCar && (
-            <>
-              <ScrollView
-                style={modalLayout.scrollBody}
-                contentContainerStyle={modalLayout.scrollContent}
-                showsVerticalScrollIndicator={false}
-                keyboardShouldPersistTaps="handled"
-                bounces={false}
-              >
-                <View style={modalLayout.mainRow}>
-                  <View style={[collectionStyles.detailImageWrap, modalLayout.imageColumn]}>
-                    <BrowseCarImage car={selectedCar} photos={collectionPhotos} detail />
-                  </View>
-                  <View style={modalLayout.infoColumn}>
-                    <View style={[collectionStyles.detailMetaRow, modalLayout.metaRow]}>
-                      <View style={[collectionStyles.detailTypeBadge,
-                        { backgroundColor: TYPE_META[selectedCar.type].color }]}>
-                        <Text style={collectionStyles.detailTypeBadgeText}>{selectedCar.type}</Text>
+      </ScrollView>
+      {/* CAR DETAILS — same grouped frameless layout as Collection */}
+      <Modal visible={selectedCar !== null} transparent animationType="slide"
+        onRequestClose={() => setSelectedCar(null)}>
+        <SafeAreaProvider>
+          <SafeAreaView style={collectionStyles.detailModalBackdrop} edges={["top", "bottom"]}>
+            <View style={[collectionStyles.detailModal, browseGridStyles.detailModal]}>
+              <View style={collectionStyles.detailHeader}>
+                <Text style={collectionStyles.detailTitle}>CAR DETAILS</Text>
+                <Pressable onPress={() => setSelectedCar(null)} hitSlop={10}
+                  accessibilityLabel="Close car details">
+                  <Ionicons name="close" size={24} color="#FFFFFF" />
+                </Pressable>
+              </View>
+              {selectedCar && (
+                <>
+                  <ScrollView
+                    style={modalLayout.scrollBody}
+                    contentContainerStyle={modalLayout.scrollContent}
+                    showsVerticalScrollIndicator={false}
+                    keyboardShouldPersistTaps="handled"
+                    bounces={false}
+                  >
+                    <View style={modalLayout.mainRow}>
+                      <View style={[collectionStyles.detailImageWrap, modalLayout.imageColumn]}>
+                        <BrowseCarImage car={selectedCar} photos={collectionPhotos} detail />
                       </View>
-                      <Text style={collectionStyles.detailYear}>{selectedCar.year}</Text>
-                    </View>
-                    <View style={modalLayout.nameBlock}>
-                      <Text style={[collectionStyles.detailSeries, modalLayout.seriesEyebrow]}
-                        numberOfLines={2}>{selectedCar.series.toUpperCase()}</Text>
-                      <Text style={modalLayout.carName} numberOfLines={3}>{selectedCar.name}</Text>
+                      <View style={modalLayout.infoColumn}>
+                        <View style={[collectionStyles.detailMetaRow, modalLayout.metaRow]}>
+                          <View style={[collectionStyles.detailTypeBadge,
+                          { backgroundColor: TYPE_META[selectedCar.type].color }]}>
+                            <Text style={collectionStyles.detailTypeBadgeText}>{selectedCar.type}</Text>
+                          </View>
+                          <Text style={collectionStyles.detailYear}>{selectedCar.year}</Text>
+                        </View>
+                        <View style={modalLayout.nameBlock}>
+                          <Text style={[collectionStyles.detailSeries, modalLayout.seriesEyebrow]}
+                            numberOfLines={2}>{selectedCar.series.toUpperCase()}</Text>
+                          <Text style={modalLayout.carName} numberOfLines={3}>{selectedCar.name}</Text>
+                        </View>
+                        <View style={modalLayout.sectionDivider} />
+                        <View style={[collectionStyles.detailGrid, modalLayout.detailsGrid]}>
+                          <View style={[collectionStyles.detailStat, modalLayout.detailStat]}>
+                            <Text style={[collectionStyles.detailStatLabel, modalLayout.statLabel]}>CASE</Text>
+                            <Text style={[collectionStyles.detailStatValue, modalLayout.statValue]}>
+                              {selectedCar.caseLetter}
+                            </Text>
+                          </View>
+                          <View style={[collectionStyles.detailStat, modalLayout.detailStat]}>
+                            <Text style={[collectionStyles.detailStatLabel, modalLayout.statLabel]}>STATUS</Text>
+                            <Text style={[collectionStyles.detailStatValue,
+                            selectedCarIsFound ? modalLayout.statusValue : modalLayout.statValue]}>
+                              {selectedCarIsFound ? "Collected" : "Missing"}
+                            </Text>
+                          </View>
+                        </View>
+                      </View>
                     </View>
                     <View style={modalLayout.sectionDivider} />
-                    <View style={[collectionStyles.detailGrid, modalLayout.detailsGrid]}>
-                      <View style={[collectionStyles.detailStat, modalLayout.detailStat]}>
-                        <Text style={[collectionStyles.detailStatLabel, modalLayout.statLabel]}>CASE</Text>
-                        <Text style={[collectionStyles.detailStatValue, modalLayout.statValue]}>
-                          {selectedCar.caseLetter}
-                        </Text>
-                      </View>
-                      <View style={[collectionStyles.detailStat, modalLayout.detailStat]}>
-                        <Text style={[collectionStyles.detailStatLabel, modalLayout.statLabel]}>STATUS</Text>
-                        <Text style={[collectionStyles.detailStatValue,
-                          selectedCarIsFound ? modalLayout.statusValue : modalLayout.statValue]}>
-                          {selectedCarIsFound ? "Collected" : "Missing"}
-                        </Text>
-                      </View>
-                    </View>
-                  </View>
-                </View>
-                <View style={modalLayout.sectionDivider} />
-                <View style={[quantityStyles.container, modalLayout.quantityContainer]}>
-                  {selectedCarIsFound ? (
-                    <View style={[quantityStyles.headingRow, modalLayout.quantityRow]}>
-                      <View style={[quantityStyles.controls, modalLayout.quantityControls]}>
-                        <Pressable style={[quantityStyles.adjustButton,
+                    <View style={[quantityStyles.container, modalLayout.quantityContainer]}>
+                      {selectedCarIsFound ? (
+                        <View style={[quantityStyles.headingRow, modalLayout.quantityRow]}>
+                          <View style={[quantityStyles.controls, modalLayout.quantityControls]}>
+                            <Pressable style={[quantityStyles.adjustButton,
                             savingQuantity && quantityStyles.disabled]}
-                          disabled={savingQuantity}
-                          onPress={() => void changeQuantity(selectedCar, -1)}
-                          accessibilityLabel={`Remove one ${selectedCar.name}`}>
-                          <Ionicons name="remove" size={21} color="#FFFFFF" />
-                        </Pressable>
-                        <Text style={quantityStyles.quantityValue}>{quantityOf(selectedCar.id)}</Text>
-                        <Pressable style={[quantityStyles.adjustButton, quantityStyles.addButton,
+                              disabled={savingQuantity}
+                              onPress={() => void changeQuantity(selectedCar, -1)}
+                              accessibilityLabel={`Remove one ${selectedCar.name}`}>
+                              <Ionicons name="remove" size={21} color="#FFFFFF" />
+                            </Pressable>
+                            <Text style={quantityStyles.quantityValue}>{quantityOf(selectedCar.id)}</Text>
+                            <Pressable style={[quantityStyles.adjustButton, quantityStyles.addButton,
                             savingQuantity && quantityStyles.disabled]}
-                          disabled={savingQuantity}
-                          onPress={() => void changeQuantity(selectedCar, 1)}
-                          accessibilityLabel={`Add one ${selectedCar.name}`}>
-                          <Ionicons name="add" size={21} color="#111111" />
-                        </Pressable>
-                      </View>
+                              disabled={savingQuantity}
+                              onPress={() => void changeQuantity(selectedCar, 1)}
+                              accessibilityLabel={`Add one ${selectedCar.name}`}>
+                              <Ionicons name="add" size={21} color="#111111" />
+                            </Pressable>
+                          </View>
+                        </View>
+                      ) : (
+                        <Text style={browseGridStyles.missingHint}>NOT YET COLLECTED</Text>
+                      )}
                     </View>
-                  ) : (
-                    <Text style={browseGridStyles.missingHint}>NOT YET COLLECTED</Text>
-                  )}
-                </View>
-              </ScrollView>
-              <AffiliateLinks car={selectedCar} source="browse" />
-              <ScrollView
-                style={modalLayout.scrollBody}
-                contentContainerStyle={modalLayout.scrollContent}
-                showsVerticalScrollIndicator={false}
-                keyboardShouldPersistTaps="handled"
-                bounces={false}
-              >
-                <View style={[collectionStyles.detailActions, modalLayout.fullWidthActions,
-                  { marginTop: 8, gap: 8, marginBottom: 0 }]}>
-                  {!selectedCarIsFound && (
-                    <Pressable style={browseGridStyles.yellowAction}
-                      onPress={() => void markFound(selectedCar)}>
-                      <Text style={collectionStyles.detailPhotoButtonText}>MARK FOUND</Text>
-                    </Pressable>
-                  )}
-                  <View style={modalLayout.photoActionsRow}>
-                    <Pressable
-                      style={[
-                        collectionStyles.detailPhotoButton,
-                        browseGridStyles.actionButton,
-                        modalLayout.halfWidthButton,
-                      ]}
-                      onPress={() => void handlePickPhoto(selectedCar.id)}
-                      accessibilityRole="button"
-                    >
-                      <Text style={collectionStyles.detailPhotoButtonText}>
-                        {collectionPhotos[selectedCar.id] ? "CHANGE PHOTO" : "ADD PHOTO"}
-                      </Text>
-                    </Pressable>
+                  </ScrollView>
+                  <AffiliateLinks car={selectedCar} source="browse" />
+                  <ScrollView
+                    style={modalLayout.scrollBody}
+                    contentContainerStyle={modalLayout.scrollContent}
+                    showsVerticalScrollIndicator={false}
+                    keyboardShouldPersistTaps="handled"
+                    bounces={false}
+                  >
+                    <View style={[collectionStyles.detailActions, modalLayout.fullWidthActions,
+                    { marginTop: 8, gap: 8, marginBottom: 0 }]}>
+                      {!selectedCarIsFound && (
+                        <Pressable style={browseGridStyles.yellowAction}
+                          onPress={() => void markFound(selectedCar)}>
+                          <Text style={collectionStyles.detailPhotoButtonText}>MARK FOUND</Text>
+                        </Pressable>
+                      )}
+                      <View style={modalLayout.photoActionsRow}>
+                        <Pressable
+                          style={[
+                            collectionStyles.detailPhotoButton,
+                            browseGridStyles.actionButton,
+                            modalLayout.halfWidthButton,
+                          ]}
+                          onPress={() => void handlePickPhoto(selectedCar.id)}
+                          accessibilityRole="button"
+                        >
+                          <Text style={collectionStyles.detailPhotoButtonText}>
+                            {collectionPhotos[selectedCar.id] ? "CHANGE PHOTO" : "ADD PHOTO"}
+                          </Text>
+                        </Pressable>
 
-                    <Pressable
-                      style={[
-                        browseGridStyles.removePhotoButton,
-                        modalLayout.halfWidthButton,
-                        !collectionPhotos[selectedCar.id] && browseGridStyles.disabledRemovePhoto,
-                      ]}
-                      disabled={!Boolean(collectionPhotos[selectedCar.id])}
-                      onPress={() =>
-                        Alert.alert(
-                          "Remove personal photo?",
-                          "The catalog loose photo or case placeholder will be displayed.",
-                          [
-                            { text: "Cancel", style: "cancel" },
-                            {
-                              text: "Remove Photo",
-                              onPress: () => void handleRemovePhoto(selectedCar.id),
-                            },
-                          ]
-                        )
-                      }
-                      accessibilityRole="button"
-                      accessibilityState={{ disabled: !Boolean(collectionPhotos[selectedCar.id]) }}
-                    >
-                      <Text
-                        style={[
-                          browseGridStyles.removePhotoText,
-                          !collectionPhotos[selectedCar.id] && browseGridStyles.disabledRemovePhotoText,
-                        ]}
-                      >
-                        REMOVE PHOTO
-                      </Text>
-                    </Pressable>
-                  </View>
-                  {selectedCarIsFound && (
-                    <Pressable style={[gridStyles.detailRemoveButton,
+                        <Pressable
+                          style={[
+                            browseGridStyles.removePhotoButton,
+                            modalLayout.halfWidthButton,
+                            !collectionPhotos[selectedCar.id] && browseGridStyles.disabledRemovePhoto,
+                          ]}
+                          disabled={!Boolean(collectionPhotos[selectedCar.id])}
+                          onPress={() =>
+                            Alert.alert(
+                              "Remove personal photo?",
+                              "The catalog loose photo or case placeholder will be displayed.",
+                              [
+                                { text: "Cancel", style: "cancel" },
+                                {
+                                  text: "Remove Photo",
+                                  onPress: () => void handleRemovePhoto(selectedCar.id),
+                                },
+                              ]
+                            )
+                          }
+                          accessibilityRole="button"
+                          accessibilityState={{ disabled: !Boolean(collectionPhotos[selectedCar.id]) }}
+                        >
+                          <Text
+                            style={[
+                              browseGridStyles.removePhotoText,
+                              !collectionPhotos[selectedCar.id] && browseGridStyles.disabledRemovePhotoText,
+                            ]}
+                          >
+                            REMOVE PHOTO
+                          </Text>
+                        </Pressable>
+                      </View>
+                      {selectedCarIsFound && (
+                        <Pressable style={[gridStyles.detailRemoveButton,
                         modalLayout.fullWidthButton, browseGridStyles.actionButton]}
-                      onPress={() => confirmRemove(selectedCar)}>
-                      <Ionicons name="trash-outline" size={20} color="#EF4444" />
-                      <Text style={gridStyles.detailRemoveText}>REMOVE FROM COLLECTION</Text>
-                    </Pressable>
-                  )}
-                </View>
-              </ScrollView>
-            </>
-          )}
-        </View>
-        </SafeAreaView>
-      </SafeAreaProvider>
-    </Modal>
+                          onPress={() => confirmRemove(selectedCar)}>
+                          <Ionicons name="trash-outline" size={20} color="#EF4444" />
+                          <Text style={gridStyles.detailRemoveText}>REMOVE FROM COLLECTION</Text>
+                        </Pressable>
+                      )}
+                    </View>
+                  </ScrollView>
+                </>
+              )}
+            </View>
+          </SafeAreaView>
+        </SafeAreaProvider>
+      </Modal>
     </View>
   );
 }
@@ -670,15 +707,15 @@ function BrowseCategory({ type, cars, foundIds, collectionPhotos, onSelectCar,
       {expanded && (
         <View style={[gridStyles.grid, browseGridStyles.grid]}>
           {cars.map((car) => {
-              const collected = foundIds.includes(car.id);
+            const collected = foundIds.includes(car.id);
             const accent = TYPE_META[car.type].color;
             const caseLetter = String(car.caseLetter ?? "?").toUpperCase();
             return (
               <Pressable key={car.id} style={({ pressed }) => [
-                  gridStyles.card,
-                  { borderColor: accent, borderWidth: 2 },
-                  pressed && gridStyles.cardPressed,
-                ]}
+                gridStyles.card,
+                { borderColor: accent, borderWidth: 2 },
+                pressed && gridStyles.cardPressed,
+              ]}
                 onPress={() => onSelectCar(car)}
                 accessibilityRole="button"
                 accessibilityLabel={`${car.name}, case ${caseLetter}, ${collected ? "collected" : "missing"}`}>

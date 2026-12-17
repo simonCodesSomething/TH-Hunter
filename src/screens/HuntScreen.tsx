@@ -15,18 +15,13 @@ import {
   View,
   useWindowDimensions,
 } from "react-native";
-import {
-  Ionicons,
-  MaterialCommunityIcons,
-} from "@expo/vector-icons";
-import {
-  getCollectionPhotos,
-  getFoundIds,
-  toggleFoundId,
-} from "../utils/storage";
+import { Ionicons, MaterialCommunityIcons } from "@expo/vector-icons";
+import { getCollectionPhotos, getFoundIds, toggleFoundId } from "../utils/storage";
 import { styles } from "../styles/hunt.styles";
 import { useCarData } from "../data/CarDataProvider";
 import type { Car } from "../types";
+import { trackEvent } from "../services/analytics";
+
 type CarType = "TH" | "STH";
 type HuntView = CarType;
 const CURRENT_YEAR = new Date().getFullYear();
@@ -84,351 +79,249 @@ function HuntCarImage({ car, collectionPhotos }: {
   );
 }
 
-const TYPE_META: Record<
-  CarType,
-  {
-    title: string;
-    color: string;
-    icon: keyof typeof MaterialCommunityIcons.glyphMap;
-  }
-> = {
-  TH: {
-    title: "TREASURE HUNTS",
-    color: "#FBBF24",
-    icon: "fire",
-  },
-  STH: {
-    title: "SUPER TREASURE HUNTS",
-    color: "#EF4444",
-    icon: "fire",
-  },
+const TYPE_META: Record<CarType, {
+  title: string;
+  color: string;
+  icon: keyof typeof MaterialCommunityIcons.glyphMap;
+}> = {
+  TH: { title: "TREASURE HUNTS", color: "#FBBF24", icon: "fire" },
+  STH: { title: "SUPER TREASURE HUNTS", color: "#EF4444", icon: "fire" },
 };
+
 export default function HuntScreen() {
   const { cars } = useCarData();
   const [foundIds, setFoundIds] = useState<string[]>([]);
   const [collectionPhotos, setCollectionPhotos] = useState<Record<string, string>>({});
-  const [selectedYear, setSelectedYear] =
-    useState<number>(CURRENT_YEAR);
-  const [selectedType, setSelectedType] =
-    useState<HuntView>("STH");
-  const [selectedCase, setSelectedCase] =
-    useState<string | "ALL">("ALL");
-  const [caseDropdownOpen, setCaseDropdownOpen] =
-    useState(false);
-  const [showYearChips, setShowYearChips] =
-    useState(false);
+  const [selectedYear, setSelectedYear] = useState<number>(CURRENT_YEAR);
+  const [selectedType, setSelectedType] = useState<HuntView>("STH");
+  const [selectedCase, setSelectedCase] = useState<string | "ALL">("ALL");
+  const [caseDropdownOpen, setCaseDropdownOpen] = useState(false);
+  const [showYearChips, setShowYearChips] = useState(false);
   const [caseDropdownLayout, setCaseDropdownLayout] = useState({
-    x: 0,
-    y: 0,
-    width: 0,
-    height: 0,
+    x: 0, y: 0, width: 0, height: 0,
   });
   const { width: screenWidth, height: screenHeight } = useWindowDimensions();
   const caseDropdownAnchor = React.useRef<View>(null);
+  // Serialize collection writes and guard against repeated taps on the same car.
+  const collectionWriteLock = React.useRef(false);
+  const latestFoundIds = React.useRef<string[]>([]);
+
   const openCaseDropdown = () => {
     caseDropdownAnchor.current?.measureInWindow((x, y, width, height) => {
       setCaseDropdownLayout({ x, y, width, height });
       setCaseDropdownOpen(true);
     });
   };
-  /*
-   * Available years
-   */
+
   const years = useMemo(() => {
     return [...new Set(cars.map((car) => car.year ?? CURRENT_YEAR))]
       .sort((a, b) => b - a);
   }, [cars]);
-  /*
-   * Load saved hunt progress
-   */
+
+  // Load saved hunt progress.
   useEffect(() => {
     const loadProgress = async () => {
       const ids = await getFoundIds();
+      latestFoundIds.current = ids;
       setFoundIds(ids);
     };
     void loadProgress();
     void getCollectionPhotos().then(setCollectionPhotos);
   }, []);
-    /*
-     * Toggle a car as found
-     */
-    const handleToggleFound = useCallback(
-      async (id: string) => {
-        const nextIds = await toggleFoundId(id);
-        setFoundIds(nextIds);
-      },
-      []
-    );
-    /*
-     * Cars for selected year
-     */
-    const selectedYearCars = useMemo(() => {
-      return cars.filter(
-        (car) =>
-          (car.year ?? CURRENT_YEAR) === selectedYear
-      );
-    }, [cars, selectedYear]);
-    const thCars = useMemo(
-      () => selectedYearCars.filter((car) => car.type === "TH"),
-      [selectedYearCars]
-    );
-    const sthCars = useMemo(
-      () => selectedYearCars.filter((car) => car.type === "STH"),
-      [selectedYearCars]
-    );
-    const foundTH = useMemo(
-      () => thCars.filter((car) => foundIds.includes(car.id)),
-      [thCars, foundIds]
-    );
-    const foundSTH = useMemo(() => sthCars.filter((car) => foundIds.includes(car.id)), [sthCars, foundIds]);
-    /*
-     * Missing cars
-     */
-    const missingTH = useMemo(
-      () => thCars.filter((car) => !foundIds.includes(car.id)),
-      [thCars, foundIds]
-    );
-    const missingSTH = useMemo(
-      () => sthCars.filter((car) => !foundIds.includes(car.id)),
-      [sthCars, foundIds]
-    );
-    const filteredMissingTH = useMemo(
-      () => missingTH.filter((car) => selectedCase === "ALL" || car.caseLetter === selectedCase),
-      [missingTH, selectedCase]
-    );
-    const filteredMissingSTH = useMemo(
-      () => missingSTH.filter((car) => selectedCase === "ALL" || car.caseLetter === selectedCase),
-      [missingSTH, selectedCase]
-    );
-    /*
-     * Selected type progress
-     */
-    const caseOptions = useMemo(() => {
-      const options = (selectedType === "TH" ? thCars : sthCars).map((car) => car.caseLetter);
-      return [...new Set(options)].sort((a, b) => a.localeCompare(b));
-    }, [selectedType, thCars, sthCars]);
-    const caseItems = useMemo(
-      () => [
-        { label: "ALL CASES", value: "ALL" },
-        ...caseOptions.map((caseLetter) => ({
-          label: `CASE ${caseLetter}`,
-          value: caseLetter,
-        })),
-      ],
-      [caseOptions]
-    );
-    useEffect(() => {
-      if (selectedCase !== "ALL" && !caseOptions.includes(selectedCase)) {
-        setSelectedCase("ALL");
+
+  // Hunt cards mark missing cars as found; Latest Finds is display only.
+  const handleToggleFound = useCallback(async (car: Car) => {
+    if (collectionWriteLock.current || latestFoundIds.current.includes(car.id)) return;
+    collectionWriteLock.current = true;
+    try {
+      // Read the current saved list before toggling to avoid removing a car
+      // that has already been collected elsewhere.
+      const currentIds = await getFoundIds();
+      if (currentIds.includes(car.id)) {
+        latestFoundIds.current = currentIds;
+        setFoundIds(currentIds);
+        return;
       }
-    }, [caseOptions, selectedCase]);
-    const filteredTypeCars = useMemo(() => {
-      return (selectedType === "TH" ? thCars : sthCars).filter(
-        (car) => selectedCase === "ALL" || car.caseLetter === selectedCase
-      );
-    }, [selectedCase, selectedType, thCars, sthCars]);
-    const filteredTypeFound = useMemo(() => {
-      return (selectedType === "TH" ? foundTH : foundSTH).filter(
-        (car) => selectedCase === "ALL" || car.caseLetter === selectedCase
-      );
-    }, [selectedCase, selectedType, foundTH, foundSTH]);
-    const selectedTypeCars = filteredTypeCars;
-    const selectedTypeFound = filteredTypeFound;
-    const selectedTypeProgress = selectedTypeCars.length > 0
-      ? Math.round((selectedTypeFound.length / selectedTypeCars.length) * 100)
-      : 0;
-    /*
-     * Car card
-     */
-    const renderCarCard = (car: Car) => {
-      const isFound = foundIds.includes(car.id);
-      const { uri: photoUri } = getCarPhoto(car, collectionPhotos);
-      const accentColor = TYPE_META[car.type].color;
-      const caseLabel = String(car.caseLetter ?? "?").toUpperCase();
-      return (
-        <Pressable
-          key={car.id}
-          style={[
-  styles.carCard,
-  isFound && styles.carCardFound,
-  photoUri && {
-    borderWidth: 2,
-    borderColor: accentColor,
-  },
-]}
-          onPress={() => void handleToggleFound(car.id)}
-        >
-<HuntCarImage car={car} collectionPhotos={collectionPhotos} />
-<Text style={[styles.carCase, { color: accentColor }]}>
-            CASE {caseLabel}
-          </Text>
-          <Text style={styles.carName} numberOfLines={2}>
-            {car.name}
-          </Text>
-          <Text style={styles.carSeries} numberOfLines={2}>
-            {car.series}
-          </Text>
-        </Pressable>
-      );
-    };
-  /*
-   * Empty state
-   */
+      const nextIds = await toggleFoundId(car.id);
+      latestFoundIds.current = nextIds;
+      setFoundIds(nextIds);
+      // toggleFoundId returns the old state when persistence fails.
+      if (nextIds.includes(car.id)) {
+        void trackEvent("collection_add", {
+          car_id: car.id,
+          year: car.year,
+          hunt_type: car.type,
+        });
+      }
+    } catch (error) {
+      console.error("[Hunt] Unable to mark car found:", error);
+      Alert.alert("Unable to update", "Please try again.");
+    } finally {
+      collectionWriteLock.current = false;
+    }
+  }, []);
+
+  const handleYearSelect = useCallback((year: number) => {
+    if (year !== selectedYear) {
+      void trackEvent("select_year", { year, source: "hunt" });
+    }
+    setSelectedYear(year);
+  }, [selectedYear]);
+
+  const handleTypeSelect = useCallback((type: HuntView) => {
+    if (type !== selectedType) {
+      void trackEvent("select_hunt_type", { hunt_type: type, source: "hunt" });
+    }
+    setSelectedType(type);
+  }, [selectedType]);
+
+  const handleCaseSelect = useCallback((caseCode: string) => {
+    if (caseCode !== selectedCase) {
+      void trackEvent("select_case", { case_code: caseCode, source: "hunt" });
+    }
+    setSelectedCase(caseCode);
+    setCaseDropdownOpen(false);
+  }, [selectedCase]);
+
+  // Cars for selected year.
+  const selectedYearCars = useMemo(() => {
+    return cars.filter((car) => (car.year ?? CURRENT_YEAR) === selectedYear);
+  }, [cars, selectedYear]);
+  const thCars = useMemo(() => selectedYearCars.filter((car) => car.type === "TH"), [selectedYearCars]);
+  const sthCars = useMemo(() => selectedYearCars.filter((car) => car.type === "STH"), [selectedYearCars]);
+  const foundTH = useMemo(() => thCars.filter((car) => foundIds.includes(car.id)), [thCars, foundIds]);
+  const foundSTH = useMemo(() => sthCars.filter((car) => foundIds.includes(car.id)), [sthCars, foundIds]);
+
+  // Missing cars.
+  const missingTH = useMemo(() => thCars.filter((car) => !foundIds.includes(car.id)), [thCars, foundIds]);
+  const missingSTH = useMemo(() => sthCars.filter((car) => !foundIds.includes(car.id)), [sthCars, foundIds]);
+  const filteredMissingTH = useMemo(() => missingTH.filter((car) => selectedCase === "ALL" || car.caseLetter === selectedCase), [missingTH, selectedCase]);
+  const filteredMissingSTH = useMemo(() => missingSTH.filter((car) => selectedCase === "ALL" || car.caseLetter === selectedCase), [missingSTH, selectedCase]);
+
+  // Selected type progress.
+  const caseOptions = useMemo(() => {
+    const options = (selectedType === "TH" ? thCars : sthCars).map((car) => car.caseLetter);
+    return [...new Set(options)].sort((a, b) => a.localeCompare(b));
+  }, [selectedType, thCars, sthCars]);
+  const caseItems = useMemo(() => [
+    { label: "ALL CASES", value: "ALL" },
+    ...caseOptions.map((caseLetter) => ({ label: `CASE ${caseLetter}`, value: caseLetter })),
+  ], [caseOptions]);
+  useEffect(() => {
+    if (selectedCase !== "ALL" && !caseOptions.includes(selectedCase)) {
+      setSelectedCase("ALL");
+    }
+  }, [caseOptions, selectedCase]);
+  const filteredTypeCars = useMemo(() => {
+    return (selectedType === "TH" ? thCars : sthCars).filter(
+      (car) => selectedCase === "ALL" || car.caseLetter === selectedCase
+    );
+  }, [selectedCase, selectedType, thCars, sthCars]);
+  const filteredTypeFound = useMemo(() => {
+    return (selectedType === "TH" ? foundTH : foundSTH).filter(
+      (car) => selectedCase === "ALL" || car.caseLetter === selectedCase
+    );
+  }, [selectedCase, selectedType, foundTH, foundSTH]);
+  const selectedTypeCars = filteredTypeCars;
+  const selectedTypeFound = filteredTypeFound;
+  const selectedTypeProgress = selectedTypeCars.length > 0
+    ? Math.round((selectedTypeFound.length / selectedTypeCars.length) * 100)
+    : 0;
+
+  // Car card.
+  const renderCarCard = (car: Car) => {
+    const isFound = foundIds.includes(car.id);
+    const { uri: photoUri } = getCarPhoto(car, collectionPhotos);
+    const accentColor = TYPE_META[car.type].color;
+    const caseLabel = String(car.caseLetter ?? "?").toUpperCase();
+    return (
+      <Pressable
+        key={car.id}
+        style={[
+          styles.carCard,
+          isFound && styles.carCardFound,
+          photoUri && { borderWidth: 2, borderColor: accentColor },
+        ]}
+        onPress={() => void handleToggleFound(car)}
+      >
+        <HuntCarImage car={car} collectionPhotos={collectionPhotos} />
+        <Text style={[styles.carCase, { color: accentColor }]}>CASE {caseLabel}</Text>
+        <Text style={styles.carName} numberOfLines={2}>{car.name}</Text>
+        <Text style={styles.carSeries} numberOfLines={2}>{car.series}</Text>
+      </Pressable>
+    );
+  };
+
+  // Empty state.
   if (selectedYearCars.length === 0) {
     return (
       <View style={styles.container}>
         <View style={styles.header}>
           <View>
-            <Text style={styles.title}>
-              HUNT
-            </Text>
-            <Text style={styles.subtitle}>
-              Track your Treasure Hunt finds
-            </Text>
+            <Text style={styles.title}>HUNT</Text>
+            <Text style={styles.subtitle}>Track your Treasure Hunt finds</Text>
           </View>
           <Pressable
             hitSlop={10}
-            onPress={() =>
-              Alert.alert(
-                "How Hunt Works",
-                "Tap a TH or STH to mark it as found. Your progress is saved automatically."
-              )
-            }
+            onPress={() => Alert.alert(
+              "How Hunt Works",
+              "Tap a TH or STH to mark it as found. Your progress is saved automatically."
+            )}
           >
-            <Ionicons
-              name="information-circle-outline"
-              size={30}
-              color="#FBBF24"
-            />
+            <Ionicons name="information-circle-outline" size={30} color="#FBBF24" />
           </Pressable>
         </View>
-        <ScrollView
-          horizontal
-          showsHorizontalScrollIndicator={false}
-          contentContainerStyle={styles.yearRow}
-        >
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.yearRow}>
           {years.map((year) => {
-            const active =
-              selectedYear === year;
+            const active = selectedYear === year;
             return (
-              <Pressable
-                key={year}
-                style={[
-                  styles.yearChip,
-                  active &&
-                    styles.yearChipActive,
-                ]}
-                onPress={() =>
-                  setSelectedYear(year)
-                }
-              >
-                <Text
-                  style={[
-                    styles.yearChipText,
-                    active &&
-                      styles.yearChipTextActive,
-                  ]}
-                >
-                  {year}
-                </Text>
+              <Pressable key={year} style={[styles.yearChip, active && styles.yearChipActive]}
+                onPress={() => handleYearSelect(year)}>
+                <Text style={[styles.yearChipText, active && styles.yearChipTextActive]}>{year}</Text>
               </Pressable>
             );
           })}
         </ScrollView>
         <View style={styles.emptyState}>
-          <MaterialCommunityIcons
-            name="car-outline"
-            size={54}
-            color="#FBBF24"
-          />
-          <Text style={styles.emptyTitle}>
-            No Hunt Data
-          </Text>
-          <Text style={styles.emptyText}>
-            No {selectedYear} Treasure Hunt data
-            is available yet.
-          </Text>
+          <MaterialCommunityIcons name="car-outline" size={54} color="#FBBF24" />
+          <Text style={styles.emptyTitle}>No Hunt Data</Text>
+          <Text style={styles.emptyText}>No {selectedYear} Treasure Hunt data is available yet.</Text>
         </View>
       </View>
     );
   }
+
   return (
     <View style={styles.container}>
       {/* HEADER */}
       <View style={styles.header}>
         <View>
           <Text style={styles.eyebrow}>TH HUNTER</Text>
-          <Text style={styles.title}>
-            HUNT
-          </Text>
-          <Text style={styles.subtitle}>
-            Track your Treasure Hunt finds
-          </Text>
+          <Text style={styles.title}>HUNT</Text>
+          <Text style={styles.subtitle}>Track your Treasure Hunt finds</Text>
         </View>
       </View>
-      <ScrollView
-        nestedScrollEnabled
-        showsVerticalScrollIndicator={false}
-        contentContainerStyle={styles.content}
-      >
+      <ScrollView nestedScrollEnabled showsVerticalScrollIndicator={false} contentContainerStyle={styles.content}>
         {/* YEAR SELECTOR */}
         <View style={styles.yearSection}>
-          <Pressable
-            style={styles.yearSectionHeader}
-            onPress={() => setShowYearChips((visible) => !visible)}
-          >
-            <Text style={styles.sectionTitle}>
-              HUNT YEAR
-            </Text>
+          <Pressable style={styles.yearSectionHeader} onPress={() => setShowYearChips((visible) => !visible)}>
+            <Text style={styles.sectionTitle}>HUNT YEAR</Text>
             <View style={styles.yearHeaderAction}>
-              <Text
-                style={[
-                  styles.yearSelectedLabel,
-                  { color: TYPE_META[selectedType].color },
-                ]}
-              >
-                {selectedYear}
-              </Text>
-              <Ionicons
-                name={showYearChips ? "chevron-down" : "chevron-up"}
-                size={20}
-                color={TYPE_META[selectedType].color}
-              />
+              <Text style={[styles.yearSelectedLabel, { color: TYPE_META[selectedType].color }]}>{selectedYear}</Text>
+              <Ionicons name={showYearChips ? "chevron-down" : "chevron-up"} size={20} color={TYPE_META[selectedType].color} />
             </View>
           </Pressable>
           {showYearChips && (
-            <ScrollView
-              horizontal
-              showsHorizontalScrollIndicator={false}
-              contentContainerStyle={styles.yearRow}
-            >
+            <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.yearRow}>
               {years.map((year) => {
-                const active =
-                  selectedYear === year;
+                const active = selectedYear === year;
                 return (
                   <Pressable
                     key={year}
-                    style={[
-                      styles.yearChip,
-                      active && {
-                        backgroundColor: "#111111",
-                        borderColor: TYPE_META[selectedType].color,
-                      },
-                    ]}
-                    onPress={() =>
-                      setSelectedYear(year)
-                    }
+                    style={[styles.yearChip, active && { backgroundColor: "#111111", borderColor: TYPE_META[selectedType].color }]}
+                    onPress={() => handleYearSelect(year)}
                   >
-                    <Text
-                      style={[
-                        styles.yearChipText,
-                          active && {
-                            color: TYPE_META[selectedType].color,
-                          },
-                      ]}
-                    >
-                      {year}
-                    </Text>
+                    <Text style={[styles.yearChipText, active && { color: TYPE_META[selectedType].color }]}>{year}</Text>
                   </Pressable>
                 );
               })}
@@ -440,21 +333,10 @@ export default function HuntScreen() {
               return (
                 <Pressable
                   key={type}
-                  style={[
-                    styles.typeChip,
-                    active && {
-                      backgroundColor: TYPE_META[type].color,
-                      borderColor: TYPE_META[type].color,
-                    },
-                  ]}
-                  onPress={() => setSelectedType(type)}
+                  style={[styles.typeChip, active && { backgroundColor: TYPE_META[type].color, borderColor: TYPE_META[type].color }]}
+                  onPress={() => handleTypeSelect(type)}
                 >
-                  <Text
-                    style={[
-                      styles.typeChipText,
-                      active && styles.typeChipTextActive,
-                    ]}
-                  >
+                  <Text style={[styles.typeChipText, active && styles.typeChipTextActive]}>
                     {type === "TH" ? "TREASURE HUNTS" : "SUPER TREASURE HUNTS"}
                   </Text>
                 </Pressable>
@@ -463,96 +345,42 @@ export default function HuntScreen() {
           </View>
           <View style={styles.caseDropdownWrap}>
             <View ref={caseDropdownAnchor} collapsable={false}>
-              <Pressable
-                style={styles.caseDropdown}
-                onPress={openCaseDropdown}
-                accessibilityRole="button"
-                accessibilityLabel="Select case"
-                accessibilityState={{ expanded: caseDropdownOpen }}
-              >
-                <Text style={styles.caseDropdownText}>
-                  {selectedCase === "ALL" ? "ALL CASES" : `CASE ${selectedCase}`}
-                </Text>
-                <Ionicons
-                  name={caseDropdownOpen ? "chevron-up" : "chevron-down"}
-                  size={18}
-                  color="#FFFFFF"
-                />
+              <Pressable style={styles.caseDropdown} onPress={openCaseDropdown} accessibilityRole="button"
+                accessibilityLabel="Select case" accessibilityState={{ expanded: caseDropdownOpen }}>
+                <Text style={styles.caseDropdownText}>{selectedCase === "ALL" ? "ALL CASES" : `CASE ${selectedCase}`}</Text>
+                <Ionicons name={caseDropdownOpen ? "chevron-up" : "chevron-down"} size={18} color="#FFFFFF" />
               </Pressable>
             </View>
-            <Modal
-              visible={caseDropdownOpen}
-              transparent
-              animationType="none"
-              statusBarTranslucent
-              onRequestClose={() => setCaseDropdownOpen(false)}
-            >
+            <Modal visible={caseDropdownOpen} transparent animationType="none" statusBarTranslucent
+              onRequestClose={() => setCaseDropdownOpen(false)}>
               <View style={styles.caseDropdownOverlay}>
-                <Pressable
-                  style={StyleSheet.absoluteFill}
-                  onPress={() => setCaseDropdownOpen(false)}
-                  accessibilityLabel="Close case selector"
-                />
+                <Pressable style={StyleSheet.absoluteFill} onPress={() => setCaseDropdownOpen(false)} accessibilityLabel="Close case selector" />
                 {(() => {
                   const itemHeight = 48;
                   const menuHeight = Math.min(caseItems.length * itemHeight + 8, 288);
                   const spaceBelow = screenHeight - (caseDropdownLayout.y + caseDropdownLayout.height);
                   const showAbove = spaceBelow < menuHeight + 12 && caseDropdownLayout.y > spaceBelow;
-                  const availableHeight = showAbove
-                    ? caseDropdownLayout.y - 20
-                    : spaceBelow - 12;
+                  const availableHeight = showAbove ? caseDropdownLayout.y - 20 : spaceBelow - 12;
                   const finalHeight = Math.max(48, Math.min(menuHeight, availableHeight));
-                  const top = showAbove
-                    ? caseDropdownLayout.y - finalHeight - 4
-                    : caseDropdownLayout.y + caseDropdownLayout.height + 4;
+                  const top = showAbove ? caseDropdownLayout.y - finalHeight - 4 : caseDropdownLayout.y + caseDropdownLayout.height + 4;
                   return (
-                    <View
-                      style={[
-                        styles.caseDropdownMenu,
-                        {
-                          top: Math.max(8, top),
-                          left: Math.max(8, caseDropdownLayout.x),
-                          width: Math.min(caseDropdownLayout.width, screenWidth - 16),
-                          maxHeight: finalHeight,
-                          borderColor: TYPE_META[selectedType].color,
-                        },
-                      ]}
-                    >
-                      <ScrollView
-                        nestedScrollEnabled
-                        showsVerticalScrollIndicator
-                        keyboardShouldPersistTaps="always"
-                        bounces={false}
-                      >
+                    <View style={[styles.caseDropdownMenu, {
+                      top: Math.max(8, top),
+                      left: Math.max(8, caseDropdownLayout.x),
+                      width: Math.min(caseDropdownLayout.width, screenWidth - 16),
+                      maxHeight: finalHeight,
+                      borderColor: TYPE_META[selectedType].color,
+                    }]}>
+                      <ScrollView nestedScrollEnabled showsVerticalScrollIndicator keyboardShouldPersistTaps="always" bounces={false}>
                         {caseItems.map((item) => {
                           const active = item.value === selectedCase;
                           return (
-                            <Pressable
-                              key={item.value}
-                              style={[
-                                styles.caseDropdownItem,
-                                active && {
-                                  backgroundColor: TYPE_META[selectedType].color,
-                                },
-                              ]}
-                              accessibilityRole="button"
-                              accessibilityState={{ selected: active }}
-                              onPress={() => {
-                                setSelectedCase(item.value);
-                                setCaseDropdownOpen(false);
-                              }}
-                            >
-                              <Text
-                                style={[
-                                  styles.caseDropdownItemText,
-                                  active && styles.caseDropdownItemTextActive,
-                                ]}
-                              >
-                                {item.label}
-                              </Text>
-                              {active && (
-                                <Ionicons name="checkmark" size={18} color="#111111" />
-                              )}
+                            <Pressable key={item.value}
+                              style={[styles.caseDropdownItem, active && { backgroundColor: TYPE_META[selectedType].color }]}
+                              accessibilityRole="button" accessibilityState={{ selected: active }}
+                              onPress={() => handleCaseSelect(item.value)}>
+                              <Text style={[styles.caseDropdownItemText, active && styles.caseDropdownItemTextActive]}>{item.label}</Text>
+                              {active && <Ionicons name="checkmark" size={18} color="#111111" />}
                             </Pressable>
                           );
                         })}
@@ -565,218 +393,63 @@ export default function HuntScreen() {
           </View>
         </View>
         {/* OVERALL PROGRESS */}
-        <View
-          style={[
-            styles.heroCard,
-            { borderColor: TYPE_META[selectedType].color },
-          ]}
-        >
+        <View style={[styles.heroCard, { borderColor: TYPE_META[selectedType].color }]}>
           <View style={styles.heroTop}>
             <View>
-              <Text
-                style={[styles.heroEyebrow,
-                  { color: TYPE_META[selectedType].color },
-                ]}
-              >
-                {selectedYear} {TYPE_META[selectedType].title}
-              </Text>
-              <Text
-                style={[
-                  styles.heroTitle,
-                  { color: TYPE_META[selectedType].color },
-                ]}
-              >
-                {selectedTypeFound.length} / {selectedTypeCars.length}
-              </Text>
-              <Text
-                style={styles.heroSubtitle}
-              >
-                {TYPE_META[selectedType].title} found
-              </Text>
+              <Text style={[styles.heroEyebrow, { color: TYPE_META[selectedType].color }]}>{selectedYear} {TYPE_META[selectedType].title}</Text>
+              <Text style={[styles.heroTitle, { color: TYPE_META[selectedType].color }]}>{selectedTypeFound.length} / {selectedTypeCars.length}</Text>
+              <Text style={styles.heroSubtitle}>{TYPE_META[selectedType].title} found</Text>
             </View>
-            <View
-                style={[
-                  styles.progressCircle,
-                  { borderColor: TYPE_META[selectedType].color },
-                ]}
-            >
-              <Text
-                style={
-                  styles.progressCircleValue
-                }
-              >
-                {selectedTypeProgress}%
-              </Text>
-              <Text
-                style={
-                  styles.progressCircleLabel
-                }
-              >
-                COMPLETE
-              </Text>
+            <View style={[styles.progressCircle, { borderColor: TYPE_META[selectedType].color }]}>
+              <Text style={styles.progressCircleValue}>{selectedTypeProgress}%</Text>
+              <Text style={styles.progressCircleLabel}>COMPLETE</Text>
             </View>
           </View>
           <View style={styles.heroTrack}>
-            <View
-              style={[
-                styles.heroFill,
-                {
-                  width: `${selectedTypeProgress}%`,
-                  backgroundColor: TYPE_META[selectedType].color,
-                },
-              ]}
-            />
+            <View style={[styles.heroFill, { width: `${selectedTypeProgress}%`, backgroundColor: TYPE_META[selectedType].color }]} />
           </View>
         </View>
         {/* NEXT TO HUNT */}
-        <View
-          style={[
-            styles.sectionHeader,
-            styles.nextSectionHeader,
-          ]}
-        >
-          <Text style={styles.sectionTitle}>
-            NEXT TO HUNT
-          </Text>
+        <View style={[styles.sectionHeader, styles.nextSectionHeader]}>
+          <Text style={styles.sectionTitle}>NEXT TO HUNT</Text>
         </View>
         {/* TH */}
-        {selectedType === "TH" &&
-        filteredMissingTH.length > 0 ? (
+        {selectedType === "TH" && filteredMissingTH.length > 0 ? (
           <View style={styles.huntSection}>
-            <View
-              style={styles.huntSectionHeader}
-            >
-              <View
-                style={[
-                  styles.smallTypeIcon,
-                  {
-                    backgroundColor:
-                      TYPE_META.TH.color,
-                  },
-                ]}
-              >
-                <Text
-                  style={
-                    styles.smallTypeIconText
-                  }
-                >
-                  TH
-                </Text>
+            <View style={styles.huntSectionHeader}>
+              <View style={[styles.smallTypeIcon, { backgroundColor: TYPE_META.TH.color }]}>
+                <Text style={styles.smallTypeIconText}>TH</Text>
               </View>
-              <Text
-                style={styles.huntSectionTitle}
-              >
-                Treasure Hunts
-              </Text>
-              <Text
-                style={[
-                  styles.huntSectionCount,
-                  {
-                    color:
-                      TYPE_META.TH.color,
-                  },
-                ]}
-              >
-                {filteredMissingTH.length}
-              </Text>
+              <Text style={styles.huntSectionTitle}>Treasure Hunts</Text>
+              <Text style={[styles.huntSectionCount, { color: TYPE_META.TH.color }]}>{filteredMissingTH.length}</Text>
             </View>
-            <ScrollView
-              horizontal
-              showsHorizontalScrollIndicator={
-                false
-              }
-              contentContainerStyle={
-                styles.cardsRow
-              }
-            >
-              {filteredMissingTH
-                .slice(0, 10)
-                .map(renderCarCard)}
+            <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.cardsRow}>
+              {filteredMissingTH.slice(0, 10).map(renderCarCard)}
             </ScrollView>
           </View>
         ) : null}
         {/* STH */}
-        {selectedType === "STH" &&
-        filteredMissingSTH.length > 0 ? (
+        {selectedType === "STH" && filteredMissingSTH.length > 0 ? (
           <View style={styles.huntSection}>
-            <View
-              style={styles.huntSectionHeader}
-            >
-              <View
-                style={[
-                  styles.smallTypeIcon,
-                  {
-                    backgroundColor:
-                      TYPE_META.STH.color,
-                  },
-                ]}
-              >
-                <Text
-                  style={
-                    styles.smallTypeIconText
-                  }
-                >
-                  STH
-                </Text>
+            <View style={styles.huntSectionHeader}>
+              <View style={[styles.smallTypeIcon, { backgroundColor: TYPE_META.STH.color }]}>
+                <Text style={styles.smallTypeIconText}>STH</Text>
               </View>
-              <Text
-                style={styles.huntSectionTitle}
-              >
-                Super Treasure Hunts
-              </Text>
-              <Text
-                style={[
-                  styles.huntSectionCount,
-                  {
-                    color:
-                      TYPE_META.STH.color,
-                  },
-                ]}
-              >
-                {filteredMissingSTH.length}
-              </Text>
+              <Text style={styles.huntSectionTitle}>Super Treasure Hunts</Text>
+              <Text style={[styles.huntSectionCount, { color: TYPE_META.STH.color }]}>{filteredMissingSTH.length}</Text>
             </View>
-            <ScrollView
-              horizontal
-              showsHorizontalScrollIndicator={
-                false
-              }
-              contentContainerStyle={
-                styles.cardsRow
-              }
-            >
-              {filteredMissingSTH
-                .slice(0, 10)
-                .map(renderCarCard)}
+            <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.cardsRow}>
+              {filteredMissingSTH.slice(0, 10).map(renderCarCard)}
             </ScrollView>
           </View>
         ) : null}
         {/* COMPLETE */}
-        {selectedTypeFound.length === selectedTypeCars.length &&
-        selectedTypeCars.length > 0 ? (
-          <View
-            style={[
-              styles.completeCard,
-              { borderColor: TYPE_META[selectedType].color },
-            ]}
-          >
-            <View
-              style={[
-                styles.completeIcon,
-                { backgroundColor: TYPE_META[selectedType].color },
-              ]}
-            >
-              <Ionicons
-                name="checkmark"
-                size={28}
-                color="#111111"
-              />
+        {selectedTypeFound.length === selectedTypeCars.length && selectedTypeCars.length > 0 ? (
+          <View style={[styles.completeCard, { borderColor: TYPE_META[selectedType].color }]}>
+            <View style={[styles.completeIcon, { backgroundColor: TYPE_META[selectedType].color }]}>
+              <Ionicons name="checkmark" size={28} color="#111111" />
             </View>
-            <Text
-              style={styles.completeTitle}
-            >
-              Hunt Complete!
-            </Text>
+            <Text style={styles.completeTitle}>Hunt Complete!</Text>
           </View>
         ) : null}
         {/* LATEST FINDS — DISPLAY ONLY */}
@@ -784,64 +457,25 @@ export default function HuntScreen() {
           <View style={styles.findsSection}>
             <View style={styles.findsHeader}>
               <Text style={styles.sectionTitle}>LATEST FINDS</Text>
-              <View
-                style={[
-                  styles.findsCountBadge,
-                  { borderColor: TYPE_META[selectedType].color },
-                ]}
-              >
-                <Text
-                  style={[
-                    styles.findsCountText,
-                    { color: TYPE_META[selectedType].color },
-                  ]}
-                >
-                  {selectedTypeFound.length} COLLECTED
-                </Text>
+              <View style={[styles.findsCountBadge, { borderColor: TYPE_META[selectedType].color }]}>
+                <Text style={[styles.findsCountText, { color: TYPE_META[selectedType].color }]}>{selectedTypeFound.length} COLLECTED</Text>
               </View>
             </View>
-            <ScrollView
-              horizontal
-              showsHorizontalScrollIndicator={false}
-              contentContainerStyle={styles.cardsRow}
-            >
-              {selectedTypeFound
-                .slice()
-                .sort(
-                  (a, b) =>
-                    foundIds.lastIndexOf(b.id) - foundIds.lastIndexOf(a.id)
-                )
-                .slice(0, 5)
-                .map((car) => {
+            <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.cardsRow}>
+              {selectedTypeFound.slice().sort((a, b) => foundIds.lastIndexOf(b.id) - foundIds.lastIndexOf(a.id))
+                .slice(0, 5).map((car) => {
                   const accent = TYPE_META[car.type].color;
                   const { uri: photoUri } = getCarPhoto(car, collectionPhotos);
                   const caseLetter = String(car.caseLetter ?? "?").toUpperCase();
                   return (
                     // Display only: no onPress, so a find cannot be removed here.
-                    <View
-                      key={car.id}
-                      style={[
-  styles.carCard,
-  photoUri && {
-    borderWidth: 2,
-    borderColor: accent,
-  },
-]}
-                      accessibilityLabel={`${car.name}, case ${caseLetter}, collected`}
-                    >
+                    <View key={car.id} style={[styles.carCard, photoUri && { borderWidth: 2, borderColor: accent }]}
+                      accessibilityLabel={`${car.name}, case ${caseLetter}, collected`}>
                       <HuntCarImage car={car} collectionPhotos={collectionPhotos} />
-<Text style={[styles.carCase, { color: accent }]}>
-                        CASE {caseLetter}
-                      </Text>
-                      <Text style={styles.carName} numberOfLines={2}>
-                        {car.name}
-                      </Text>
-                      <Text style={styles.carSeries} numberOfLines={2}>
-                        {car.series}
-                      </Text>
-                      <Text style={[styles.findsCollectedLabel, { color: accent }]}>
-                        COLLECTED
-                      </Text>
+                      <Text style={[styles.carCase, { color: accent }]}>CASE {caseLetter}</Text>
+                      <Text style={styles.carName} numberOfLines={2}>{car.name}</Text>
+                      <Text style={styles.carSeries} numberOfLines={2}>{car.series}</Text>
+                      <Text style={[styles.findsCollectedLabel, { color: accent }]}>COLLECTED</Text>
                     </View>
                   );
                 })}

@@ -1,4 +1,5 @@
-import React, { useRef, useState } from "react";
+
+import React, { useEffect, useRef, useState } from "react";
 import { Animated, Dimensions, Text, View } from "react-native";
 import { SafeAreaProvider, SafeAreaView } from "react-native-safe-area-context";
 
@@ -19,6 +20,7 @@ import { useAdsConsent } from "./src/hooks/useAdsConsent";
 import { useAppVersion } from "./src/hooks/useAppVersion";
 import { useAppUsageTracker } from "./src/hooks/useAppUsageTracker";
 import { useSupportPurchase } from "./src/hooks/useSupportPurchase";
+import { trackScreen } from "./src/services/analytics";
 import type { Tab } from "./src/types/tabs";
 import { styles } from "./src/styles/app.styles";
 
@@ -68,6 +70,38 @@ function AppContent({ updateVisible, isCheckingUpdate }: AppContentProps) {
 
   // Track usable foreground time on every tab, independent of collected cars.
   const usageEnabled = !loading && !error && !updateVisible;
+
+  // Firebase Analytics screen tracking.
+  // Prevent duplicate events caused by ordinary component re-renders.
+  const previousAnalyticsScreen = useRef<string | null>(null);
+
+  const analyticsScreenName = showProgress
+    ? "Progress"
+    : activeTab === "about"
+      ? legalScreen === "privacy"
+        ? "PrivacyPolicy"
+        : legalScreen === "terms"
+          ? "TermsOfUse"
+          : showCheatSheet
+            ? "CheatSheet"
+            : "About"
+      : activeTab === "browse"
+        ? "Browse"
+        : activeTab === "collection"
+          ? "Collection"
+          : "Hunt";
+
+  useEffect(() => {
+    if (!usageEnabled) return;
+
+    if (previousAnalyticsScreen.current === analyticsScreenName) {
+      return;
+    }
+
+    previousAnalyticsScreen.current = analyticsScreenName;
+
+    void trackScreen(analyticsScreenName);
+  }, [analyticsScreenName, usageEnabled]);
 
   // Prefer the main Hunt screen for the native review prompt.
   // Do not prompt while an update check or root-level overlay is active.

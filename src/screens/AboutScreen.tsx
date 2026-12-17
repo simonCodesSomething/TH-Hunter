@@ -14,6 +14,7 @@ import { Ionicons } from "@expo/vector-icons";
 import { styles } from "../styles/about.styles";
 import { resetStyles } from "../styles/aboutReset.styles";
 import { resetEntireCollection } from "../utils/storage";
+import { trackEvent } from "../services/analytics";
 
 const ANDROID_PACKAGE_ID = "com.simonreact.thhunter";
 const PLAY_STORE_URL = `https://play.google.com/store/apps/details?id=${ANDROID_PACKAGE_ID}`;
@@ -83,6 +84,7 @@ export default function AboutScreen({
     shareLock.current = true;
     setSharing(true);
     try {
+      void trackEvent("share_app");
       await Share.share({ title: "TH Hunter", message: SHARE_MESSAGE });
     } catch (error) {
       console.error("[About] Unable to share app:", error);
@@ -110,6 +112,7 @@ export default function AboutScreen({
             void (async () => {
               try {
                 await resetEntireCollection();
+                void trackEvent("collection_reset");
                 onCollectionReset?.();
                 Alert.alert(
                   "Collection Reset",
@@ -170,7 +173,10 @@ export default function AboutScreen({
               description="Help keep TH Hunter updated with new Treasure Hunts."
               highlighted
               disabled={!canSupport}
-              onPress={() => onSupportPress?.()}
+              onPress={() => {
+                void trackEvent("support_click");
+                onSupportPress?.();
+              }}
             />
           </View>
         </View>
