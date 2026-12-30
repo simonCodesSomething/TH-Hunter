@@ -1,62 +1,149 @@
-# Hot Wheels Hunter (MVP)
+# Diecast Treasure Hunter (TH Hunter)
 
-A cross-platform Expo app for identifying Treasure Hunt (TH) and Super Treasure
-Hunt (STH) Hot Wheels cars while shopping, and tracking which ones you've found.
+<img src="docs/splash-icon.png" alt="TH Hunter app icon" width="96" />
 
-## What's in this MVP
+**Find your next Treasure Hunt.** TH Hunter is an independent Android app for Hot Wheels collectors. Discover Treasure Hunts (TH) and Super Treasure Hunts (STH), organize your collection, track duplicates, and plan your next hunt.
 
-- **Browse screen** — search + filter (All / TH / STH) over a bundled dataset
-  of cars, each with ID tips.
-- **Found checklist** — tap a card to mark it found; persists on-device with
-  AsyncStorage, no backend or login required.
-- **Cheat sheet screen** — quick reference on how to visually tell TH and STH
-  cars apart, and general shopping tips.
+[<img src="docs/assets/branding/google-play-badge.png" alt="Get it on Google Play" width="180" />](https://play.google.com/store/apps/details?id=com.simonreact.thhunter)
 
-## Getting started
+[Official website](https://simoncodessomething.github.io/TH-Hunter/) · [Support](https://simoncodessomething.github.io/TH-Hunter/support/) · [Privacy policy](https://simoncodessomething.github.io/TH-Hunter/privacy-policy/)
+
+**Current Android release:** 1.3.0 (version code 20)
+
+## App features
+
+- **Hunt:** Browse confirmed TH and STH releases by year, case, and hunt type; see outstanding finds.
+- **Browse:** Search the catalog, inspect car images and identification details, and filter by year or type.
+- **Treasure Box:** Mark cars as collected, manage quantities and duplicates, and add personal car photos.
+- **Progress:** View overall and year-specific collection completion.
+- **Cheat Sheet:** Learn how to recognize Treasure Hunts and Super Treasure Hunts.
+- **Find on eBay:** Open relevant eBay searches from car details, with affiliate attribution when enabled.
+- **Catalog updates:** Receive refreshed reference data from Supabase. Previously downloaded catalog data is cached locally for offline use.
+
+<p>
+  <img src="docs/assets/screenshots/01-hunt.webp" alt="Hunt screen" width="210" />
+  <img src="docs/assets/screenshots/02-browse.webp" alt="Browse screen" width="210" />
+  <img src="docs/assets/screenshots/04-collection.webp" alt="Treasure Box" width="210" />
+</p>
+<p>
+  <img src="docs/assets/screenshots/03-car-details.webp" alt="Car details" width="210" />
+  <img src="docs/assets/screenshots/05-progress.webp" alt="Collection progress" width="210" />
+  <img src="docs/assets/screenshots/06-cheat-sheet.webp" alt="Identification guide" width="210" />
+</p>
+
+## Platform and technology
+
+| Component | Technology |
+| --- | --- |
+| Android app | React Native, Expo, TypeScript |
+| Reference catalog | Supabase REST API and image storage |
+| Local collection data | AsyncStorage and local photo storage |
+| App analytics | Google Analytics for Firebase |
+| Monetization | Google AdMob, approved eBay Partner Network integration, optional support purchases |
+| Marketing website | Static HTML, CSS and JavaScript on GitHub Pages |
+
+Android is the current public release platform. The website promotes the app and provides support and privacy information; it is not a browser-based collection manager.
+
+## Local development
+
+### Prerequisites
+
+- Node.js and npm.
+- Android Studio, Android SDK and an Android emulator or physical Android device with USB debugging enabled.
+- Access to the project's Supabase catalog configuration.
+- Native service configuration for Firebase and the other integrated SDKs as appropriate.
+
+Clone the repository and install dependencies:
 
 ```bash
-cd hotwheels-hunter
+git clone https://github.com/simonCodesSomething/TH-Hunter.git
+cd TH-Hunter
 npm install
-npx expo start
 ```
 
-Then scan the QR code with Expo Go (iOS/Android), or press `i` / `a` for a
-simulator/emulator, or `w` for a web preview.
+Create a local `.env` file with your Supabase project URL and publishable key:
 
-## Supabase REST connection
+```dotenv
+EXPO_PUBLIC_SUPABASE_URL=https://YOUR_PROJECT.supabase.co
+EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY=YOUR_PUBLISHABLE_KEY
+```
 
-Copy [`.env.example`](.env.example) to `.env` and set the Supabase project URL
-and anonymous key from **Project Settings > API**. Expo exposes variables with
-the `EXPO_PUBLIC_` prefix to the app at build time. Restart Expo after changing
-the file.
+Only use a client-safe publishable key. Never put a database password, service-role key, or other private credential in an `EXPO_PUBLIC_` variable or commit it to the repository.
 
-## Supabase cars table
+Build and launch the Android development app:
 
-1. Open the Supabase SQL Editor and run [`supabase/schema.sql`](supabase/schema.sql).
-2. Generate the import file with `npm run export:cars`.
-3. In Supabase, open the `cars` table, choose **Import data from CSV**, and select [`supabase/cars.csv`](supabase/cars.csv).
+```bash
+npm run android
+```
 
-The schema enables read access for the app's anonymous and authenticated clients.
-Keep write access restricted to the Supabase dashboard or server-side tooling.
+This app uses native Firebase, AdMob, and purchase modules, so use a native development build rather than Expo Go. For routine changes with an existing build, start Metro:
 
-## Before you ship
+```bash
+npm start
+```
 
-1. **Replace the placeholder dataset.** `src/data/thstData.json` has 3 sample
-   entries. Swap in the real current-year TH/STH list with accurate names,
-   series, and case letters.
-2. **Add real photos.** The dataset currently has no `image` field wired up —
-   only `imageKey: "placeholder"`. Photograph the cars yourself (see the note
-   on Mattel image rights from earlier in this conversation) and either:
-   - drop images in `src/assets/cars/` and reference them with `require()`, or
-   - host them yourself and swap in image URLs.
-3. **App icon & splash.** `app.json` points to `src/assets/icon.png`, which
-   doesn't exist yet — add your own icon before building for the stores.
-4. **Update `bundleIdentifier` / `package`** in `app.json` to your own
-   reverse-domain identifiers before submitting to the App Store / Play Store.
+TypeScript check:
 
-## Suggested next milestones (post-MVP)
+```bash
+npx tsc --noEmit
+```
 
-- Barcode scanning to cross-reference a specific car against the dataset.
-- Crowdsourced "spotted near me" sightings (needs a backend).
-- Push notification when a new year's TH/STH list is added.
-- Price/value lookup integration.
+### Website preview
+
+From the repository root:
+
+```bash
+python3 -m http.server 8080 --directory docs
+```
+
+Open [http://localhost:8080](http://localhost:8080). The site is published from `main/docs` using GitHub Pages. Its analytics are optional and only load after the visitor accepts website analytics.
+
+## Catalog and data management
+
+The production catalog is managed in Supabase. At startup, TH Hunter checks the server catalog version and downloads updated data when required. A valid cached catalog can be used without re-downloading the full catalog.
+
+Personal collection records, quantities, and photos stay on the user's device. No user account is required.
+
+- `supabase/schema.sql` contains the original starter cars-table schema, not a complete production migration.
+- `supabase/cars.csv` and `npm run export:cars` are catalog import/export tooling.
+- Production catalog fields, metadata, affiliate configuration and app-version settings are managed separately. Review the live schema and use a non-production environment before applying imports or migrations.
+
+## Analytics and affiliate links
+
+The Android app records interaction events such as `view_car`, `collection_add`, `collection_remove`, `affiliate_click` and `share_app` through Firebase Analytics.
+
+The eBay Partner Network integration is remotely configurable. Affiliate URLs include the campaign and catalog/source attribution, not individual-user identifiers. The app displays a commission disclosure near affiliate links.
+
+The marketing website has a separate GA4 web data stream. Its opt-in `google_play_click` event identifies which download CTA was used. Website and Android analytics are separate streams.
+
+## Repository structure
+
+```text
+TH-Hunter/
+├── android/             Native Android project
+├── ios/                 Native iOS project
+├── src/
+│   ├── components/      Reusable UI components
+│   ├── data/            Catalog provider and reference data
+│   ├── hooks/           Remote configuration, consent and app updates
+│   ├── screens/         Hunt, Browse, Collection, Progress and About
+│   ├── services/        Analytics, affiliate links and app version services
+│   ├── styles/          App styles
+│   └── utils/           Local storage and collection utilities
+├── supabase/            Starter schema and catalog CSV
+├── scripts/             Catalog maintenance tooling
+└── docs/                Public marketing website, support and privacy policy
+```
+
+## Development priorities
+
+- Maintain accurate, confirmed TH/STH catalog records.
+- Improve Android acquisition and engagement.
+- Monitor affiliate performance and site-to-app traffic.
+- Evaluate notification and collection-sharing improvements based on user demand.
+
+## Disclaimer
+
+TH Hunter is an independent collector utility and is not affiliated with, endorsed by, or sponsored by Mattel or Hot Wheels. Hot Wheels is a trademark of Mattel, Inc. Some eBay links are affiliate links that may earn a commission from qualifying purchases.
+
+For questions and feedback, visit the [support page](https://simoncodessomething.github.io/TH-Hunter/support/).
