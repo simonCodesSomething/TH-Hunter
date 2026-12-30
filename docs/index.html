@@ -152,11 +152,21 @@
     <div class="container">
       <div class="footer-row">
         <a class="brand" href="./"><img src="./assets/branding/logo.webp" width="36" height="36" alt=""><span>TH <b>HUNTER</b></span></a>
-        <nav aria-label="Footer navigation"><a href="./privacy-policy/">Privacy Policy</a><a href="./support/">Support</a><a class="play-link" data-cta="footer_link" href="https://play.google.com/store/apps/details?id=com.simonreact.thhunter&amp;referrer=utm_source%3Dth_hunter_website%26utm_medium%3Dreferral%26utm_campaign%3Dacquisition_mvp">Google Play</a></nav>
+        <nav aria-label="Footer navigation"><a href="./privacy-policy/">Privacy Policy</a><a href="./support/">Support</a><a class="play-link" data-cta="footer_link" href="https://play.google.com/store/apps/details?id=com.simonreact.thhunter&amp;referrer=utm_source%3Dth_hunter_website%26utm_medium%3Dreferral%26utm_campaign%3Dacquisition_mvp">Google Play</a><button type="button" class="analytics-settings" id="analytics-settings">Analytics settings</button></nav>
       </div>
       <p class="disclaimer">TH Hunter is an independent collector utility and is not affiliated with, endorsed by, or sponsored by Mattel or Hot Wheels. Hot Wheels is a trademark of Mattel, Inc.</p>
       <small>© <span id="year">2026</span> TH Hunter.</small>
     </div>
   </footer>
+  <aside class="analytics-panel" id="analytics-preferences" aria-label="Website analytics preferences" hidden>
+    <div>
+      <strong>Website analytics</strong>
+      <p>We use optional Google Analytics to understand website visits and Google Play link clicks. You can decline or change your choice anytime. <a href="./privacy-policy/#website-analytics">Privacy policy</a></p>
+    </div>
+    <div class="analytics-actions">
+      <button type="button" id="analytics-decline">Decline</button>
+      <button type="button" id="analytics-accept">Accept analytics</button>
+    </div>
+  </aside>
 </body>
 </html>
